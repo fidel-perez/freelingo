@@ -107,7 +107,16 @@ export interface AudioVoiceMessage {
   line?: number
 }
 
+/** Picture talk: the meaning of one study line, in the learner's native language. */
+export interface LineMeaningMessage {
+  type: 'line_meaning'
+  line: number
+  meaning: string
+  turn_id?: number
+}
+
 export type WsMessage =
+  | LineMeaningMessage
   | TranscriptMessage
   | BargeInMessage
   | SessionWarningMessage

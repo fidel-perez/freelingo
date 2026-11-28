@@ -464,6 +464,7 @@ function ConversationModeInner({
   const pictureQueueRef = useRef<PictureAudioQueue | null>(null)
   const pendingVoiceRef = useRef<PictureVoice>('study')
   const pendingLineRef = useRef<number | undefined>(undefined)
+  const lineMeaningsRef = useRef<Record<number, string>>({})
   const [pictureQueue, setPictureQueue] = useState<PictureQueueState>({
     started: 0,
     playing: false,
@@ -1105,19 +1106,29 @@ function ConversationModeInner({
                   if (sessionPracticeRef.current.userSpoke && msg.text.trim())
                     sessionPracticeRef.current.completed = true
                   setStreamingText(null)
+                  const meanings = lineMeaningsRef.current
+                  lineMeaningsRef.current = {}
+                  const lines = msg.lines?.map((line, i) => ({
+                    ...line,
+                    native: line.native ?? meanings[i] ?? null,
+                  }))
                   setTranscript((prev) => [
                     ...prev,
                     {
                       id: transcriptIdRef.current++,
                       role: 'assistant',
                       text: msg.text,
-                      lines: msg.lines,
+                      lines,
                     },
                   ])
                 } else {
                   setStreamingText(msg.text)
                 }
               }
+              break
+
+            case 'line_meaning':
+              lineMeaningsRef.current[msg.line] = msg.meaning
               break
 
             case 'turn_complete':
@@ -1136,6 +1147,7 @@ function ConversationModeInner({
             case 'barge_in':
               convLogger.warn('barge_in message from backend')
               audioQueueRef.current?.cancel()
+              lineMeaningsRef.current = {}
               setAssistantThinking(false)
               setAssistantSpeaking(false)
               setStreamingText(null)

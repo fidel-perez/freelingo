@@ -2394,6 +2394,23 @@ describe('ConversationMode listening and typed input', () => {
     expect(screen.getByRole('button', { name: 'stop' })).toBeInTheDocument()
   })
 
+  it('shows a picture-talk line meaning from the line_meaning frame', async () => {
+    render(<ConversationMode pictureSceneId={3} studyPlanId={7} />)
+    const ws = await start()
+    act(() => {
+      ws.message({ type: 'line_meaning', line: 0, meaning: 'Un gato duerme.' })
+      ws.message({
+        type: 'transcript',
+        role: 'assistant',
+        final: true,
+        text: 'A cat sleeps.',
+        lines: [{ study: 'A cat sleeps.', native: null }],
+      })
+    })
+    expect(screen.getByText('A cat sleeps.')).toBeInTheDocument()
+    expect(screen.getByText('Un gato duerme.')).toBeInTheDocument()
+  })
+
   it('links to the flashcards with a touch-sized target and offers help', () => {
     render(<ConversationMode />)
     const link = screen.getByRole('link', { name: 'flashcardsLink' })
