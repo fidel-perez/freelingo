@@ -1877,7 +1877,11 @@ function ConversationModeInner({
           >
             {status === 'live' || status === 'warming'
               ? t('stop')
-              : tPicture('start')}
+              : status === 'loading'
+                ? t('statusLoading')
+                : status === 'connecting'
+                  ? t('statusConnecting')
+                  : tPicture('start')}
           </button>
         )}
         {!pictureMode && !accessExhausted && !demoAccessEnded && (
