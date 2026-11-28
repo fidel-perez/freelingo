@@ -28,11 +28,13 @@ class PictureTalkScene(Base):
 
 
 class PictureTalkFeedback(Base):
-    """One feedback press per plan, action and study line, so a repeat press logs nothing."""
+    """One feedback press per plan, scene, action and study line, so a repeat press logs nothing."""
 
     __tablename__ = "picture_talk_feedback"
     __table_args__ = (
-        UniqueConstraint("study_plan_id", "action", "line_key", name="uq_picture_feedback"),
+        UniqueConstraint(
+            "study_plan_id", "scene_id", "action", "line_key", name="uq_picture_feedback"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -44,4 +46,5 @@ class PictureTalkFeedback(Base):
     )
     action: Mapped[str] = mapped_column(String(20), nullable=False)
     line_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    scene_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_utcnow)

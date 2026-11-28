@@ -145,7 +145,9 @@ describe('tutor-tools', () => {
     mocks.apiFetch.mockResolvedValue(
       ok({ status: 'graded', reaction: ['Plus simple.'] })
     )
-    await expect(sendFeedback(7, 'got_it', 'Salut', 'Hola')).resolves.toEqual({
+    await expect(
+      sendFeedback(7, 'got_it', 'Salut', 'Hola', 3)
+    ).resolves.toEqual({
       status: 'graded',
       reaction: ['Plus simple.'],
     })
@@ -158,6 +160,7 @@ describe('tutor-tools', () => {
           action: 'got_it',
           study_line: 'Salut',
           meaning: 'Hola',
+          scene_id: 3,
         }),
       })
     )

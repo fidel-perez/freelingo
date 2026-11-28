@@ -5,6 +5,11 @@ export interface PictureAudioQueue {
   /** `line` groups clips of one tutor line; the queue holds between groups until `next`. */
   enqueue: (buffer: ArrayBuffer, voice: PictureVoice, line?: number) => void
   /** Release a held line; true when a line was waiting. */
+  /** Put new lines right after line `after`; later lines move down by one per group. */
+  insertAfter: (
+    after: number,
+    groups: { buffer: ArrayBuffer; voice: PictureVoice }[][]
+  ) => void
   next: () => boolean
   cancel: () => void
   dispose: () => void
@@ -129,6 +134,28 @@ export function createPictureAudioQueue({
     enqueue(buffer, voice, line) {
       pending.push({ buffer, voice, line })
       playNext()
+    },
+    insertAfter(after, groups) {
+      const n = groups.length
+      for (const item of pending) {
+        if (item.line !== undefined && item.line > after) item.line += n
+      }
+      if (lastLine !== null && lastLine > after) {
+        lastLine += n
+        started += n
+      }
+      const at = pending.findIndex(
+        (item) => item.line !== undefined && item.line > after + n
+      )
+      pending.splice(
+        at < 0 ? pending.length : at,
+        0,
+        ...groups.flatMap((group, k) =>
+          group.map((clip) => ({ ...clip, line: after + 1 + k }))
+        )
+      )
+      playNext()
+      emit()
     },
     next() {
       if (!isHeld()) return false

@@ -13,8 +13,16 @@ from tests.conftest import make_study_plan
 from tests.test_picture_talk import _draft_mock, _scene, plan  # noqa: F401
 
 
-def _body(plan, action: str, study: str = "Le chat dort.", meaning: str = "El gato duerme."):
-    return {"plan_id": plan.id, "action": action, "study_line": study, "meaning": meaning}
+def _body(
+    plan, action: str, study: str = "Le chat dort.", meaning: str = "El gato duerme.", scene_id=1
+):
+    return {
+        "plan_id": plan.id,
+        "action": action,
+        "study_line": study,
+        "meaning": meaning,
+        "scene_id": scene_id,
+    }
 
 
 def _chat(monkeypatch, *replies: str) -> AsyncMock:
@@ -115,6 +123,24 @@ async def test_repeat_press_adds_no_second_card(client, db_session, test_user, p
     assert len((await db_session.execute(select(Flashcard))).scalars().all()) == 1
 
 
+async def test_a_repeated_line_in_a_new_scene_logs_again(
+    client, db_session, test_user, plan, monkeypatch
+):
+    _, headers = test_user
+    _chat(monkeypatch, "Le chat.", "Le chat.", "Le chat.")
+
+    same, next_scene = _body(plan, "got_wrong"), _body(plan, "got_wrong", scene_id=2)
+    first = await client.post("/api/tutor/feedback", headers=headers, json=same)
+    again = await client.post("/api/tutor/feedback", headers=headers, json=same)
+    other = await client.post("/api/tutor/feedback", headers=headers, json=next_scene)
+
+    assert [r.json()["status"] for r in (first, again, other)] == [
+        "logged",
+        "duplicate",
+        "logged",
+    ]
+
+
 async def test_another_action_on_the_same_line_still_logs(
     client, db_session, test_user, plan, monkeypatch
 ):
@@ -185,3 +211,33 @@ async def test_logged_line_reaches_the_next_scene_prompt(
 
     prompt = draft.call_args.args[0][0]["content"]
     assert "Le chat dort sur le canapé." in prompt
+
+
+async def test_feedback_press_reaches_the_scene_tutor_as_a_learner_message() -> None:
+    from tests.test_picture_talk import FakeWS, _chat as picture_chat, _finish, _pipeline
+
+    pipeline, _, _ = _pipeline()
+    pipeline.llm.chat = picture_chat("Le chat dort.")
+    ws = FakeWS()
+
+    await pipeline.handle_feedback_press(ws, "dont_understand", "Le chat dort sur le canapé.")
+    await _finish(pipeline)
+
+    messages = pipeline.llm.chat.call_args.args[0]
+    assert messages[-1] == {
+        "role": "user",
+        "content": "I don't understand: Le chat dort sur le canapé.",
+    }
+    assert any(m["type"] == "turn_complete" for m in ws.json_messages())
+
+
+async def test_feedback_press_with_an_unknown_action_is_refused() -> None:
+    from tests.test_picture_talk import FakeWS, _pipeline
+
+    pipeline, _, _ = _pipeline()
+    ws = FakeWS()
+
+    await pipeline.handle_feedback_press(ws, "nope", "Le chat.")
+
+    assert ws.json_messages()[-1]["code"] == "feedback_press_unknown"
+    assert pipeline.current_task is None

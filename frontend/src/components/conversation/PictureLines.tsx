@@ -50,8 +50,12 @@ interface Props {
   studyPlanId: number
   nativeRate: number
   languageCode?: string | null
-  /** Receives the tutor's reaction lines after a feedback press. */
-  onReaction?: (texts: string[]) => void
+  /** The scene these lines belong to; a press is scoped to it. */
+  sceneId?: number
+  /** Receives each press, so the live conversation hears it. */
+  onPress?: (action: FeedbackAction, line: PictureLine) => void
+  /** Receives the tutor's reaction lines and the index of the pressed line. */
+  onReaction?: (texts: string[], lineIndex: number) => void
   /** Rendered under the current line. */
   children?: React.ReactNode
 }
@@ -64,6 +68,8 @@ export default function PictureLines({
   studyPlanId,
   nativeRate,
   languageCode,
+  sceneId,
+  onPress,
   onReaction,
   children,
 }: Props) {
@@ -93,18 +99,20 @@ export default function PictureLines({
         setFailed(true)
       }
     }
+    onPress?.(action, line)
     try {
       const result = await sendFeedback(
         studyPlanId,
         action,
         line.study,
-        line.native ?? ''
+        line.native || line.study,
+        sceneId
       )
       setConfirm((prev) => ({
         ...prev,
         [i]: { status: result.status, n: (prev[i]?.n ?? 0) + 1 },
       }))
-      if (result.reaction.length > 0) onReaction?.(result.reaction)
+      if (result.reaction.length > 0) onReaction?.(result.reaction, i)
     } catch {
       setConfirm((prev) => ({
         ...prev,

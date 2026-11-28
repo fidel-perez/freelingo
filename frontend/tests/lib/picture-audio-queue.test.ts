@@ -90,3 +90,21 @@ describe('picture audio queue line gate', () => {
     expect(played).toHaveLength(2)
   })
 })
+
+describe('picture audio queue insertAfter', () => {
+  it('plays inserted lines right after their line and before later lines', () => {
+    const { queue, last } = setup()
+    for (const l of [0, 1]) queue.enqueue(clip('s' + l), 'study', l)
+    end()
+    queue.insertAfter(0, [[{ buffer: clip('r0'), voice: 'study' }]])
+    expect(queue.next()).toBe(true)
+    expect(played).toHaveLength(2)
+    expect(last()).toMatchObject({ started: 2 }) // the inserted line is line 1
+    end()
+    expect(last()).toMatchObject({ held: true, started: 2 }) // old line 1 is now 2
+    expect(queue.next()).toBe(true)
+    expect(played).toHaveLength(3)
+    end()
+    expect(last()).toMatchObject({ held: false, started: 3 })
+  })
+})

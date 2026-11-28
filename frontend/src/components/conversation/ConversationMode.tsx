@@ -49,7 +49,12 @@ import {
 import StatusIndicator, { type ConvStatus } from './StatusIndicator'
 import TranscriptBubble from './TranscriptBubble'
 import PictureLines from './PictureLines'
-import { nativeClip, studyClip, translateLine } from '@/lib/tutor-tools'
+import {
+  nativeClip,
+  studyClip,
+  translateLine,
+  type FeedbackAction,
+} from '@/lib/tutor-tools'
 import SessionTimeoutBanner from './SessionTimeoutBanner'
 import MicButton from './MicButton'
 import ConversationHelp from './ConversationHelp'
@@ -74,6 +79,8 @@ interface TranscriptEntry {
   role: 'user' | 'assistant'
   text: string
   lines?: PictureLine[]
+  /** The scene whose tutor turn made these lines. */
+  sceneId?: number
 }
 
 interface SessionOwner {
@@ -476,7 +483,8 @@ function ConversationModeInner({
   const pictureMode = pictureSceneId !== undefined
   const resolvedPlanId = studyPlanId ?? situationStudyPlanId
   const transcriptIdRef = useRef(0)
-  const lineCountRef = useRef(0)
+  const sceneIdRef = useRef(pictureSceneId ?? 0)
+  const lastLinesIdRef = useRef(-1)
   const sceneEpochRef = useRef(0)
   const transcriptEndRef = useRef<HTMLDivElement | null>(null)
   const activeTurnIdRef = useRef<number | null>(null)
@@ -1122,6 +1130,7 @@ function ConversationModeInner({
                       role: 'assistant',
                       text: msg.text,
                       lines,
+                      sceneId: sceneIdRef.current,
                     },
                   ])
                 } else {
@@ -1578,6 +1587,7 @@ function ConversationModeInner({
       assistantTurnActiveRef.current = true
       setAssistantSpeaking(false)
       setAssistantThinking(true)
+      sceneIdRef.current = sceneId
       ws.send(JSON.stringify({ type: 'next_scene', scene_id: sceneId }))
     } catch {
       setErrorMsg(t('errorConnection'))
@@ -1586,14 +1596,27 @@ function ConversationModeInner({
     }
   }
 
-  // The tutor's reaction to a feedback press joins the scene as new lines
-  // behind the Next gate, each with its study clip and native meaning.
-  async function handleReaction(texts: string[]) {
-    const entryId = reactionEntryId
+  // A feedback press reaches the live conversation as a learner message, so
+  // the scene's tutor answers it. The queue keeps playing, with no microphone.
+  function handleFeedbackPress(action: FeedbackAction, line: PictureLine) {
+    const ws = wsRef.current
+    if (!sessionActiveRef.current || ws?.readyState !== WebSocket.OPEN) return
+    assistantTurnActiveRef.current = true
+    setAssistantThinking(true)
+    ws.send(
+      JSON.stringify({ type: 'feedback_press', action, line: line.study })
+    )
+  }
+
+  // The tutor's reaction to a feedback press joins the scene right after the
+  // pressed line, each new line with its study clip and native meaning.
+  async function handleReaction(
+    entryId: number,
+    texts: string[],
+    pressed: number
+  ) {
     const planId = resolvedPlanId ?? 0
     const epoch = sceneEpochRef.current
-    const first = lineCountRef.current
-    lineCountRef.current += texts.length
     try {
       const made = await Promise.all(
         texts.map(async (study) => {
@@ -1611,22 +1634,29 @@ function ConversationModeInner({
       if (!mountedRef.current || epoch !== sceneEpochRef.current || !picture)
         return
       setTranscript((prev) =>
-        prev.map((e) =>
-          e.id === entryId
-            ? {
-                ...e,
-                lines: [
-                  ...(e.lines ?? []),
-                  ...made.map(({ study, native }) => ({ study, native })),
-                ],
-              }
-            : e
-        )
+        prev.map((e) => {
+          if (e.id !== entryId) return e
+          const lines = [...(e.lines ?? [])]
+          lines.splice(
+            pressed + 1,
+            0,
+            ...made.map(({ study, native }) => ({ study, native }))
+          )
+          return { ...e, lines }
+        })
       )
-      made.forEach(({ studyBuf, nativeBuf }, k) => {
-        picture.enqueue(studyBuf, 'study', first + k)
-        if (nativeBuf) picture.enqueue(nativeBuf, 'native', first + k)
-      })
+      // Only the newest tutor turn owns the queue's line numbers.
+      if (entryId === lastLinesIdRef.current) {
+        picture.insertAfter(
+          pressed,
+          made.map(({ studyBuf, nativeBuf }) => [
+            { buffer: studyBuf, voice: 'study' as const },
+            ...(nativeBuf
+              ? [{ buffer: nativeBuf, voice: 'native' as const }]
+              : []),
+          ])
+        )
+      }
     } catch {
       if (mountedRef.current) setErrorMsg(t('errorSpeech'))
     }
@@ -1732,10 +1762,7 @@ function ConversationModeInner({
     pictureQueue.held ||
     (pictureQueue.started < lastLineCount &&
       (assistantThinking || pictureQueue.playing))
-  const reactionEntryId = lastLinesIdx >= 0 ? transcript[lastLinesIdx].id : -1
-  useEffect(() => {
-    lineCountRef.current = lastLineCount
-  }, [lastLineCount])
+  lastLinesIdRef.current = lastLinesIdx >= 0 ? transcript[lastLinesIdx].id : -1
   const nextButton = pictureMode && sessionActive && (
     <button
       type="button"
@@ -1838,7 +1865,11 @@ function ConversationModeInner({
                   studyPlanId={resolvedPlanId ?? 0}
                   nativeRate={nativeRateRef.current}
                   languageCode={targetLanguage}
-                  onReaction={(texts) => void handleReaction(texts)}
+                  sceneId={entry.sceneId ?? pictureSceneId}
+                  onPress={handleFeedbackPress}
+                  onReaction={(texts, at) =>
+                    void handleReaction(entry.id, texts, at)
+                  }
                 >
                   {nextButton}
                 </PictureLines>

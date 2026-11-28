@@ -95,6 +95,7 @@ class FeedbackRequest(BaseModel):
     action: Literal["dont_understand", "got_wrong", "got_it"]
     study_line: str = Field(min_length=1, max_length=MAX_LINE_CHARS)
     meaning: str = Field(min_length=1, max_length=MAX_LINE_CHARS)
+    scene_id: int = Field(default=0, ge=0, le=2_147_483_647)
 
 
 class FeedbackResponse(BaseModel):
@@ -135,10 +136,13 @@ async def feedback(
         sm2_update(card, 5)
         await db.commit()
         return FeedbackResponse(status="graded", reaction=[])
-    # The press row and the log share one commit, so a repeat press logs nothing.
+    # The press row and the log share one commit, so a repeat press on the same scene's line logs nothing.
     db.add(
         PictureTalkFeedback(
-            study_plan_id=plan.id, action=data.action, line_key=_key(data.study_line)
+            study_plan_id=plan.id,
+            scene_id=data.scene_id,
+            action=data.action,
+            line_key=_key(data.study_line),
         )
     )
     try:

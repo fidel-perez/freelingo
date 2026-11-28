@@ -141,7 +141,8 @@ export async function sendFeedback(
   planId: number,
   action: FeedbackAction,
   studyLine: string,
-  meaning: string
+  meaning: string,
+  sceneId = 0
 ): Promise<{ status: FeedbackStatus; reaction: string[] }> {
   const res = await apiFetch('/api/tutor/feedback', {
     method: 'POST',
@@ -151,6 +152,7 @@ export async function sendFeedback(
       action,
       study_line: studyLine,
       meaning,
+      scene_id: sceneId,
     }),
   })
   if (!res.ok) throw new Error(`Tutor feedback failed: ${res.status}`)

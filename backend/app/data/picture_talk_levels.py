@@ -11,6 +11,12 @@ NATIVE_LINE_MARKER = "NATIVE: "
 TOOK_TOO_LONG_TRIGGER = "[The learner pressed 'I took too long'. Apply the hint rung given in the picture turn context.]"
 ANSWERED_TRIGGER = "[The learner pressed 'I answered'. Follow the answered instruction in the picture turn context.]"
 
+FEEDBACK_PRESS_TEXT = {
+    "dont_understand": "I don't understand: {line}",
+    "got_wrong": "I got it wrong: {line}",
+    "got_it": "I got it: {line}",
+}
+
 
 ANSWERED_INSTRUCTION = (
     "The learner said an answer aloud and pressed 'I answered'. You did not hear it. Do not ask "

@@ -12,6 +12,7 @@ from app.core.app_logger import get_logger
 from app.core.config import settings
 from app.data.picture_talk_levels import (
     ANSWERED_TRIGGER,
+    FEEDBACK_PRESS_TEXT,
     NATIVE_LINE_MARKER,
     NEXT_SCENE_TRIGGER,
     RUNG_MODEL_ANSWER,
@@ -926,6 +927,19 @@ class ConversationPipeline:
             trigger = ANSWERED_TRIGGER
         self.current_task = asyncio.create_task(self._picture_tutor_turn(ws, trigger))
 
+    async def handle_feedback_press(self, ws: WebSocket, action: object, line: object) -> None:
+        """A feedback press on a tutor line reaches the scene's tutor as a learner message."""
+        template = FEEDBACK_PRESS_TEXT.get(action) if isinstance(action, str) else None
+        if self._picture is None or template is None or not isinstance(line, str):
+            await self._send_json(ws, {"type": "error", "code": "feedback_press_unknown"})
+            return
+        self._reset_inactivity()
+        if self.current_task and not self.current_task.done():
+            await self.cancel_current()
+            await self._send_json(ws, {"type": "barge_in"})
+        trigger = template.format(line=line.strip()[:300])
+        self.current_task = asyncio.create_task(self._picture_tutor_turn(ws, trigger))
+
     async def _button_turn(self, ws: WebSocket, event: str) -> None:
         """Answer a learner event: stream the LLM and speak each finished sentence."""
         turn_id = self._next_turn_id()
@@ -1090,6 +1104,9 @@ class ConversationPipeline:
                         continue
                     if msg.get("type") == "user_text":
                         await self.handle_text(msg.get("text"), ws)
+                        continue
+                    if msg.get("type") == "feedback_press":
+                        await self.handle_feedback_press(ws, msg.get("action"), msg.get("line"))
                         continue
                     if msg.get("type") == "next_scene":
                         await self.handle_next_scene(ws, msg.get("scene_id"))

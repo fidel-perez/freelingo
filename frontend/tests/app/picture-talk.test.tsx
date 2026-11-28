@@ -541,7 +541,20 @@ describe('picture talk feedback buttons', () => {
         action: 'got_wrong',
         study_line: 'Le chat dort.',
         meaning: 'El gato duerme.',
+        scene_id: expect.any(Number),
       },
+    ])
+    const ws = MockWebSocket.instances[0]
+    expect(
+      ws.send.mock.calls
+        .map((call) => String(call[0]))
+        .filter((m) => m.includes('feedback_press'))
+    ).toEqual([
+      JSON.stringify({
+        type: 'feedback_press',
+        action: 'got_wrong',
+        line: 'Le chat dort.',
+      }),
     ])
     expect(mocks.replayLine).not.toHaveBeenCalled()
 
