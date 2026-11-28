@@ -1780,7 +1780,9 @@ function ConversationModeInner({
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="mx-auto flex h-full max-w-4xl flex-col overflow-hidden p-4 md:p-6">
+    <div
+      className={`mx-auto flex h-full max-w-4xl flex-col p-4 md:p-6 ${pictureMode ? 'overflow-y-auto' : 'overflow-hidden'}`}
+    >
       {/* Header */}
       <div className="border-fl-border mb-6 flex flex-wrap items-end justify-between gap-3 border-b pb-4">
         <div className="min-w-0">
@@ -1836,7 +1838,9 @@ function ConversationModeInner({
       {pictureSlot}
 
       {/* Transcript area */}
-      <div className="mb-4 min-h-0 flex-1 space-y-3 overflow-y-auto px-2">
+      <div
+        className={`mb-4 flex-1 space-y-3 overflow-y-auto px-2 ${pictureMode ? 'min-h-40 shrink-0' : 'min-h-0'}`}
+      >
         {transcript.length === 0 && !streamingText && status === 'live' && (
           <p className="text-fl-label text-fl-muted-4 py-8 text-center font-mono">
             {t('tapToStart')}
