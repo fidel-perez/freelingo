@@ -33,6 +33,7 @@ from app.services.native_tts import native_line_enabled, resolve_native_voice
 from app.services.picture_talk import PictureTalkState, SceneDraft
 from app.services.prompts.tutor import build_conversation_system_prompt
 from app.services.tts_service import KokoroTTSService
+from app.services.tutor_tools import translate_checked
 from tests.conftest import make_study_plan
 from tests.test_conversation_pipeline_service import FakeWS, _make_chunk
 
@@ -53,7 +54,14 @@ def _chat(*replies: str) -> AsyncMock:
     return AsyncMock(side_effect=lambda *a, **k: _stream(queue.pop(0) if queue else "Ok."))
 
 
-def _pipeline(level: str = "A2", *, native_lines: bool = True, native: bool = True, **kwargs):
+def _pipeline(
+    level: str = "A2",
+    *,
+    native_lines: bool = True,
+    native: bool = True,
+    native_language: str = "es",
+    **kwargs,
+):
     state = PictureTalkState(
         scene_id=1,
         words=["chat"],
@@ -70,13 +78,21 @@ def _pipeline(level: str = "A2", *, native_lines: bool = True, native: bool = Tr
         tts=tts,
         stt=AsyncMock(),
         cefr_level=level,
-        native_language="es",
+        native_language=native_language,
         target_language="fr-FR",
         picture=state,
         native_tts=native_tts if native else None,
         native_voice="voice-x" if native else "",
         **kwargs,
     )
+    meanings = {
+        "Le chat dort.": "El gato duerme.",
+        "Il ronfle.": "Y ronca.",
+        "Et le chien?": "Y el perro?",
+        "Un.": "Uno.",
+        "Deux.": "Dos.",
+    }
+    pipeline._translate_line = AsyncMock(side_effect=lambda line: meanings.get(line, ""))
     return pipeline, state, native_tts
 
 
@@ -256,7 +272,7 @@ async def test_next_scene_keeps_conversation(db_session, test_user, plan):
 
 async def test_native_line_uses_native_voice() -> None:
     pipeline, _, native_tts = _pipeline()
-    pipeline.llm.chat = _chat(f"Le chat dort.\n{MARKER} El gato duerme.\n")
+    pipeline.llm.chat = _chat("Le chat dort.\n")
     ws = FakeWS()
 
     await pipeline._picture_tutor_turn(ws, "[start]")
@@ -275,14 +291,88 @@ async def test_native_line_uses_native_voice() -> None:
     native_tts.synthesize.assert_awaited_once_with("El gato duerme.", "voice-x", "es")
     pipeline.tts.synthesize.assert_awaited_once_with("Le chat dort.", None, "fr-FR")
     transcript = [m for m in ws.json_messages() if m.get("role") == "assistant"][0]
-    assert transcript["text"] == "Le chat dort.\nEl gato duerme."
+    assert transcript["text"] == "Le chat dort."
     assert transcript["native_lines"] == ["El gato duerme."]
     assert transcript["lines"] == [{"study": "Le chat dort.", "native": "El gato duerme."}]
 
 
+async def test_native_line_in_reply_never_reaches_the_study_voice() -> None:
+    pipeline, _, native_tts = _pipeline()
+    pipeline.llm.chat = _chat(f"Le chat dort.\n{MARKER} The cat sleeps.\n")
+    ws = FakeWS()
+
+    await pipeline._picture_tutor_turn(ws, "[start]")
+
+    pipeline.tts.synthesize.assert_awaited_once_with("Le chat dort.", None, "fr-FR")
+    native_tts.synthesize.assert_awaited_once_with("El gato duerme.", "voice-x", "es")
+    pipeline._translate_line.assert_awaited_once_with("Le chat dort.")
+    transcript = [m for m in ws.json_messages() if m.get("role") == "assistant"][0]
+    assert transcript["text"] == "Le chat dort."
+    assert "The cat sleeps." not in str(ws.json_messages())
+    meanings = [m for m in ws.json_messages() if m["type"] == "line_meaning"]
+    assert [(m["line"], m["meaning"]) for m in meanings] == [(0, "El gato duerme.")]
+
+
+async def test_english_translation_is_retried() -> None:
+    llm = AsyncMock()
+    llm.chat = AsyncMock(
+        side_effect=["The cat is sleeping on the sofa.", "El gato duerme en el sofá."]
+    )
+
+    meaning = await translate_checked(
+        "고양이가 소파에서 자요.", target_language="ko-KR", native_language="es", llm=llm
+    )
+
+    assert meaning == "El gato duerme en el sofá."
+    assert llm.chat.await_count == 2
+    assert all(call.kwargs == {"temperature": 0} for call in llm.chat.await_args_list)
+    assert "Spanish" in llm.chat.await_args_list[0].args[0][0]["content"]
+
+
+async def test_second_wrong_answer_sends_no_meaning() -> None:
+    llm = AsyncMock()
+    llm.chat = AsyncMock(return_value="The cat is sleeping on the sofa.")
+
+    meaning = await translate_checked(
+        "고양이가 소파에서 자요.", target_language="ko-KR", native_language="es", llm=llm
+    )
+
+    assert meaning == "" and llm.chat.await_count == 2
+    pipeline, _, native_tts = _pipeline()
+    pipeline.llm.chat = _chat("Le chat dort.")
+    pipeline._translate_line = AsyncMock(return_value="")
+    ws = FakeWS()
+    await pipeline._picture_tutor_turn(ws, "[start]")
+    assert not [m for m in ws.json_messages() if m["type"] == "line_meaning"]
+    native_tts.synthesize.assert_not_awaited()
+    transcript = [m for m in ws.json_messages() if m.get("role") == "assistant"][0]
+    assert transcript["lines"] == [{"study": "Le chat dort.", "native": None}]
+
+
+async def test_meaning_language_comes_from_the_user_native_language() -> None:
+    pipeline, _, _ = _pipeline(native_language="de")
+    del pipeline._translate_line  # use the real step
+    seen: list[str] = []
+
+    def chat(messages, *args, **kwargs):
+        if kwargs.get("temperature") == 0:
+            seen.append(messages[0]["content"])
+            return "Die Katze schläft auf dem Sofa."
+        return _stream("Le chat dort sur le canapé.")
+
+    pipeline.llm.chat = AsyncMock(side_effect=chat)
+    ws = FakeWS()
+
+    await pipeline._picture_tutor_turn(ws, "[start]")
+
+    assert len(seen) == 1 and "German" in seen[0] and "Spanish" not in seen[0]
+    meanings = [m["meaning"] for m in ws.json_messages() if m["type"] == "line_meaning"]
+    assert meanings == ["Die Katze schläft auf dem Sofa."]
+
+
 async def test_each_study_line_and_its_meaning_share_a_line_number() -> None:
     pipeline, _, _ = _pipeline()
-    pipeline.llm.chat = _chat(f"Un.\n{MARKER} Uno.\nDeux.\n{MARKER} Dos.\n")
+    pipeline.llm.chat = _chat("Un.\nDeux.\n")
     ws = FakeWS()
 
     await pipeline._picture_tutor_turn(ws, "[start]")
@@ -319,7 +409,7 @@ async def test_native_line_skipped_without_native_voice(monkeypatch) -> None:
     assert resolve_native_voice("es", "ko-KR") is not None
 
     pipeline, _, native_tts = _pipeline(native=False)
-    pipeline.llm.chat = _chat(f"Le chat dort.\n{MARKER} El gato duerme.\n")
+    pipeline.llm.chat = _chat("Le chat dort.\n")
     ws = FakeWS()
     await pipeline._picture_tutor_turn(ws, "[start]")
 
@@ -335,7 +425,6 @@ async def test_native_line_skipped_without_native_voice(monkeypatch) -> None:
         user_context="",
         memory_context="",
         lesson_practice_context=context,
-        picture_native_lines=False,
     )
     assert "Write no native-language line" in prompt
 
@@ -358,7 +447,7 @@ async def test_button_cancels_native_audio() -> None:
     calls = 0
 
     async def stream():
-        yield _make_chunk(f"Le chat dort.\n{MARKER} El gato duerme.\n{MARKER} Y ronca.\n")
+        yield _make_chunk("Le chat dort.\nIl ronfle.\n")
         await release.wait()
 
     def chat(*args, **kwargs):
@@ -373,7 +462,7 @@ async def test_button_cancels_native_audio() -> None:
         if len(started) == 2:
             break
         await asyncio.sleep(0.01)
-    assert started == ["El gato duerme.", "Y ronca."]
+    assert sorted(started) == ["El gato duerme.", "Y ronca."]
 
     await pipeline.handle_button_event(ws, "took_too_long")
 
@@ -434,7 +523,6 @@ def _prompt(level: str) -> str:
         user_context="",
         memory_context="",
         lesson_practice_context=context,
-        picture_native_lines=True,
     )
 
 
@@ -443,7 +531,7 @@ def test_lowest_level_answer_sits_in_question() -> None:
 
     assert NARRATE_GUIDANCE in lowest and "answer sits inside the question" in lowest
     assert NARRATE_GUIDANCE not in higher and OPEN_GUIDANCE in higher
-    assert f'marker "{MARKER}"' in lowest
+    assert "Write no native-language line" in lowest and MARKER not in lowest
 
 
 # ── Hint ladder ────────────────────────────────────────────────────────────────
@@ -470,7 +558,7 @@ async def test_answer_button_speaks_model_answer(db_session, test_user, plan) ->
     pipeline, state, _ = _pipeline("A1", user_id=user.id, study_plan_id=plan.id)
     state.open_question = True
     state.rung = 2
-    model = f"Le chat dort.\n{MARKER} El gato duerme.\nEt le chien?\n{MARKER} Y el perro?\n"
+    model = "Le chat dort.\nEt le chien?\n"
     pipeline.llm.chat = _chat(model)
     ws = FakeWS()
 
@@ -490,7 +578,7 @@ async def test_answer_button_speaks_model_answer(db_session, test_user, plan) ->
 async def test_ladder_ends_in_model_answer_with_native_line() -> None:
     pipeline, state, _ = _pipeline("A1")
     state.open_question = True
-    model = f"Le chat dort.\n{MARKER} El gato duerme.\nEt le chien?\n{MARKER} Y el perro?\n"
+    model = "Le chat dort.\nEt le chien?\n"
     pipeline.llm.chat = _chat("Q1.", "Q2.", "Q3.", model, "Q1 again.")
     ws = FakeWS()
 
@@ -499,7 +587,6 @@ async def test_ladder_ends_in_model_answer_with_native_line() -> None:
         await _finish(pipeline)
 
     assert RUNG_INSTRUCTIONS[RUNG_MODEL_ANSWER] in _system(pipeline.llm.chat, 3)
-    assert "its meaning on one marked native-language line" in _system(pipeline.llm.chat, 3)
     voices = [m["voice"] for m in ws.json_messages() if m["type"] == "audio_voice"]
     assert voices[-4:] == ["study", "native", "study", "native"]
     assert state.rung == 0  # the model answer ended the ladder
@@ -521,7 +608,7 @@ async def test_unproduced_line_logged_as_mistake(db_session, test_user, plan) ->
     pipeline, state, _ = _pipeline("A1", user_id=user.id, study_plan_id=plan.id)
     state.open_question = True
     state.rung = len(LEVELS["A1"].rungs) - 1
-    pipeline.llm.chat = _chat(f"Le chat dort.\n{MARKER} El gato duerme.\n")
+    pipeline.llm.chat = _chat("Le chat dort.\n")
 
     with _patch_db(db_session):
         await pipeline.handle_button_event(FakeWS(), "took_too_long")

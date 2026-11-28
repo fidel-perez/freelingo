@@ -48,14 +48,15 @@ from app.services.mistake_service import (
 from app.services.picture_talk import (
     PictureTalkState,
     display_text,
+    drop_native_lines,
     load_picture_scene,
-    native_line_text,
     pair_picture_lines,
     split_picture_text,
 )
 from app.services.prompts.common import get_language_prompt_overlay
 from app.services.prompts.tutor import CONVERSATION_START_PROMPT, build_conversation_system_prompt
 from app.services.quota_service import record_session_seconds
+from app.services.tutor_tools import translate_checked
 from app.utils.db import db_session
 
 if TYPE_CHECKING:
@@ -96,7 +97,6 @@ def _build_conversation_system_prompt(
     memory_tools_enabled: bool = True,
     lesson_practice_context: str = "",
     correction_style: str = "recast",
-    picture_native_lines: bool = False,
 ) -> str:
     return build_conversation_system_prompt(
         student_name=student_name,
@@ -109,7 +109,6 @@ def _build_conversation_system_prompt(
         memory_tools_enabled=memory_tools_enabled,
         lesson_practice_context=lesson_practice_context,
         correction_style=correction_style,
-        picture_native_lines=picture_native_lines,
     )
 
 
@@ -194,7 +193,8 @@ class _SpeechStreamer:
         self._line = ""
         self._mode: str | None = None
         self._fed = 0
-        self.native_lines: list[str] = []
+        self.meanings: dict[int, str] = {}
+        self._done = False
         self._study_lines = 0
         self._pending: list[asyncio.Task] = []
         self._generation = 0
@@ -238,47 +238,65 @@ class _SpeechStreamer:
         line, mode = self._line, self._mode
         self._line, self._mode, self._fed = "", None, 0
         if mode == "native":
-            text = native_line_text(line)
-            if any(ch.isalnum() for ch in text):
-                self.native_lines.append(text)
-                if self._pipeline._native_voice_ready:
-                    self._enqueue(text, native=True)
-        elif mode == "study":
+            return  # the model wrote a NATIVE: line against its prompt; no voice reads it
+        if mode == "study":
             for sentence in self._splitter.flush():
                 self._enqueue(sentence)
-            self._study_lines += 1
         elif line.strip():
             for sentence in [*self._splitter.feed(line), *self._splitter.flush()]:
                 self._enqueue(sentence)
-            self._study_lines += 1
+        else:
+            return
+        self._enqueue_meaning(line.strip())
+        self._study_lines += 1
 
     def reset(self) -> None:
         """Drop the text and the unsent audio of a stream the LLM restarted."""
         self._splitter.reset()
         self._line, self._mode, self._fed = "", None, 0
-        self.native_lines.clear()
+        self.meanings.clear()
         self._study_lines = 0
         self._generation += 1
         for task in self._pending:
             task.cancel()
         self._pending.clear()
 
-    def _enqueue(self, sentence: str, native: bool = False) -> None:
+    def _enqueue(self, sentence: str) -> None:
         if self.aborted:
             return
         if self.first_enqueue_t0 is None:
             self.first_enqueue_t0 = time.perf_counter()
-        task = asyncio.create_task(self._synthesize(sentence, native))
+        task = asyncio.create_task(self._synthesize(sentence))
         self._pending.append(task)
-        # A meaning belongs to the study line before it, so both share one group.
-        group = max(self._study_lines - 1, 0) if native else self._study_lines
-        self._queue.put_nowait((self._generation, task, native, group))
+        self._queue.put_nowait((self._generation, task, False, self._study_lines))
 
-    async def _synthesize(self, sentence: str, native: bool = False) -> bytes:
+    def _enqueue_meaning(self, study_line: str) -> None:
+        """Translate a finished study line; its meaning shares the line number of the line."""
+        if self.aborted or not self._pipeline._meanings_wanted:
+            return
+        task = asyncio.create_task(self._meaning(study_line))
+        self._pending.append(task)
+        self._queue.put_nowait((self._generation, task, True, self._study_lines))
+
+    async def _synthesize(self, sentence: str) -> bytes:
         async with self._slots:
-            if native:
-                return await self._pipeline._synthesize_chunk(sentence, native=True)
             return await self._pipeline._synthesize_chunk(sentence)
+
+    async def _meaning(self, study_line: str) -> tuple[str, bytes]:
+        """The meaning of a study line and its native-voice audio; either may be empty."""
+        meaning = await self._pipeline._translate_line(study_line)
+        if not meaning or not self._pipeline._native_voice_ready:
+            return meaning, b""
+        try:
+            async with self._slots:
+                return meaning, await self._pipeline._synthesize_chunk(meaning, native=True)
+        except Exception as exc:
+            logger.warning(
+                "[pipeline] Native TTS failed: turn_id=%s error=%s",
+                self._turn_id,
+                self._pipeline._fmt_exc(exc),
+            )
+            return meaning, b""
 
     async def _send_in_order(self) -> None:
         while (item := await self._queue.get()) is not None:
@@ -294,7 +312,23 @@ class _SpeechStreamer:
                     self._pipeline._fmt_exc(exc),
                 )
                 continue
-            audio = task.result()
+            if native:
+                meaning, audio = task.result()
+                if meaning:
+                    self.meanings[group] = meaning
+                    await self._pipeline._send_json(
+                        self._ws,
+                        {
+                            "type": "line_meaning",
+                            "line": group,
+                            "meaning": meaning,
+                            "turn_id": self._turn_id,
+                        },
+                    )
+                if not audio:
+                    continue
+            else:
+                audio = task.result()
             if not await self._pipeline._safe_send_audio(
                 self._ws, audio, "native" if native else "study", group
             ):
@@ -314,6 +348,8 @@ class _SpeechStreamer:
     async def _send_transcript_if_ready(self) -> None:
         if self.transcript_sent or self._final_text is None or self.aborted:
             return
+        if self._picture and not self._done:
+            return  # every meaning must have arrived before the transcript pairs the lines
         self.transcript_sent = True
         payload: dict = {
             "type": "transcript",
@@ -324,8 +360,10 @@ class _SpeechStreamer:
         }
         if self._picture:
             payload["text"] = display_text(self._final_text)
-            payload["native_lines"] = self.native_lines
+            payload["native_lines"] = [m for _, m in sorted(self.meanings.items())]
             payload["lines"] = pair_picture_lines(self._final_text)
+            for index, pair in enumerate(payload["lines"]):
+                pair["native"] = self.meanings.get(index)
         await self._pipeline._send_json(self._ws, payload)
 
     async def finish(self, final_text: str) -> None:
@@ -339,6 +377,7 @@ class _SpeechStreamer:
             await self._send_transcript_if_ready()
         self._queue.put_nowait(None)
         await self._sender
+        self._done = True
         if self.chunks_sent == 0 and not self.aborted:
             logger.warning(
                 "[pipeline] No TTS audio produced; publishing text-only transcript: turn_id=%s",
@@ -397,6 +436,7 @@ class ConversationPipeline:
             picture is not None and picture.native_lines and native_tts is not None and native_voice
         )
         self._native_language = native_language
+        self._meanings_wanted = bool(picture is not None and picture.native_lines)
         self._stt_language = get_iso639(target_language)
         self._target_language = target_language
         self._user_id = user_id
@@ -434,7 +474,6 @@ class ConversationPipeline:
             "language_prompt_overlay": language_prompt_overlay,
             "lesson_practice_context": lesson_practice_context,
             "correction_style": correction_style,
-            "picture_native_lines": bool(picture is not None and picture.native_lines),
         }
         self.system_prompt = _build_conversation_system_prompt(
             **self._prompt_args,
@@ -747,6 +786,15 @@ class ConversationPipeline:
             )
         return self._fast_llm
 
+    async def _translate_line(self, study_line: str) -> str:
+        """The study line in the user's native language, or "" when no checked translation came."""
+        return await translate_checked(
+            study_line,
+            target_language=self._target_language,
+            native_language=self._native_language,
+            llm=self._voice_llm(),
+        )
+
     async def _picture_tutor_turn(self, ws: WebSocket, trigger: str) -> None:
         """A tutor turn with no learner audio: the opening, a new scene or a hint rung."""
         picture = self._picture
@@ -777,7 +825,7 @@ class ConversationPipeline:
                 token = self._stream_text(chunk)
                 full_response += token
                 streamer.push(token)
-            clean = self._extract_speech_text(full_response)
+            clean = drop_native_lines(self._extract_speech_text(full_response))
             if not clean:
                 return
             await streamer.finish(clean)
@@ -787,7 +835,7 @@ class ConversationPipeline:
             self._pending_saves.append(
                 asyncio.create_task(self._save_message("assistant", display_text(clean)))
             )
-            self._picture_after_turn(clean)
+            self._picture_after_turn(clean, streamer.meanings.get(0, ""))
             await self._send_status(ws, turn_id, "listening")
             await self._send_json(ws, {"type": "turn_complete", "turn_id": turn_id})
         except asyncio.CancelledError:
@@ -800,17 +848,17 @@ class ConversationPipeline:
                 await streamer.cancel()
             self._reset_inactivity()
 
-    def _picture_after_turn(self, reply: str) -> None:
+    def _picture_after_turn(self, reply: str, first_meaning: str = "") -> None:
         """Mark the question open; a ladder that ended in a model answer logs one mistake."""
         picture = self._picture
         if picture is None:
             return
         picture.open_question = True
         if picture.active_rung == RUNG_MODEL_ANSWER:
-            study, native = split_picture_text(reply)
+            study, _ = split_picture_text(reply)
             if study:
-                # With no native line, the study line is the front and the back.
-                front = native[0] if native else study[0]
+                # With no translated meaning, the study line is the front and the back.
+                front = first_meaning or study[0]
                 self._pending_saves.append(
                     asyncio.create_task(self._log_model_answer(study[0], front))
                 )

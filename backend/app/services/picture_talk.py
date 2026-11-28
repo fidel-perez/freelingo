@@ -14,10 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.app_logger import get_logger
 from app.core.config import settings
 from app.data.picture_talk_levels import (
+    ANSWERED_INSTRUCTION,
     NATIVE_LINE_MARKER,
     PICTURE_CONTEXT_PREFIX,
     PICTURE_CONTEXT_SUFFIX,
-    answered_instruction,
     level_data,
     rung_instruction,
 )
@@ -164,6 +164,11 @@ def native_line_text(line: str) -> str:
     return line.lstrip()[len(NATIVE_MARKER_CORE) :].strip()
 
 
+def drop_native_lines(text: str) -> str:
+    """The reply without any NATIVE: line, because a separate step translates each study line."""
+    return "\n".join(line for line in text.split("\n") if not is_native_line(line))
+
+
 def split_picture_text(text: str) -> tuple[list[str], list[str]]:
     """Return the study lines and the native lines of a tutor reply."""
     study: list[str] = []
@@ -252,10 +257,10 @@ class PictureTalkState:
         if self.active_rung:
             parts.append(
                 f"Hint ladder, rung {self.rung} ({self.active_rung}): "
-                + rung_instruction(self.active_rung, self.native_lines)
+                + rung_instruction(self.active_rung)
             )
         elif self.answered:
-            parts.append(answered_instruction(self.native_lines))
+            parts.append(ANSWERED_INSTRUCTION)
         if not parts:
             return ""
         return "\n<picture_turn>\n" + "\n".join(f"- {p}" for p in parts) + "\n</picture_turn>\n"

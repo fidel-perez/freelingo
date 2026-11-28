@@ -1,7 +1,6 @@
 """Prompt builders for text chat and real-time voice tutoring."""
 
 from app.data.picture_talk_levels import (
-    NATIVE_LINE_MARKER,
     PICTURE_CONTEXT_PREFIX,
     level_data,
 )
@@ -170,16 +169,8 @@ Correction guidelines:
     return prompt
 
 
-def _picture_talk_section(
-    picture_context: str, cefr_level: str, native_language: str, native_lines: bool
-) -> str:
-    native_rule = (
-        f"- After each study-language sentence, add its meaning in {native_language} on its own "
-        f'line that starts with the marker "{NATIVE_LINE_MARKER.strip()}". Use the marker only '
-        "for that line, put nothing else on it, and do the same in your opening turn.\n"
-        if native_lines
-        else "- Write no native-language line.\n"
-    )
+def _picture_talk_section(picture_context: str, cefr_level: str) -> str:
+    native_rule = "- Write no native-language line; a separate step translates each line.\n"
     return f"""
 Picture talk:
 - The learner sees the picture described below and answers aloud, but you hear no audio. The
@@ -204,7 +195,6 @@ def build_conversation_system_prompt(
     memory_tools_enabled: bool = True,
     lesson_practice_context: str = "",
     correction_style: str = DEFAULT_CORRECTION_STYLE,
-    picture_native_lines: bool = False,
 ) -> str:
     voice_correction_rule = _voice_correction_rule(correction_style)
     overlay_section = f"{language_prompt_overlay}\n" if language_prompt_overlay else ""
@@ -300,9 +290,7 @@ Correction guidelines:
 - NEVER use emojis, emoticons, or any Unicode pictographic symbols in your responses. They are strictly forbidden because responses are read aloud by a text-to-speech engine and emoticons produce unnatural noise (e.g. "face with tears of joy"). Plain text only.
 """
     if lesson_practice_context.startswith(PICTURE_CONTEXT_PREFIX):
-        prompt += _picture_talk_section(
-            lesson_practice_context, cefr_level, native_language, picture_native_lines
-        )
+        prompt += _picture_talk_section(lesson_practice_context, cefr_level)
     elif lesson_practice_context.startswith(SITUATION_CONTEXT_PREFIX):
         prompt += f"""
 Situational speaking practice:
