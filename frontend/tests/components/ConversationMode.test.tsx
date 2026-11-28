@@ -2386,6 +2386,14 @@ describe('ConversationMode listening and typed input', () => {
     expect(screen.queryByLabelText('typedLabel')).toBeNull()
   })
 
+  it('opens no microphone in picture talk even with listening on', async () => {
+    localStorage.setItem('conversation_listening', '1')
+    render(<ConversationMode pictureSceneId={3} studyPlanId={7} />)
+    await start()
+    expect(mocks.getUserMedia).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'stop' })).toBeInTheDocument()
+  })
+
   it('links to the flashcards with a touch-sized target and offers help', () => {
     render(<ConversationMode />)
     const link = screen.getByRole('link', { name: 'flashcardsLink' })

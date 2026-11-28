@@ -424,7 +424,9 @@ function ConversationModeInner({
   } = useTransientToast()
   const [quota, setQuota] = useState<QuotaStatus | null>(null)
   // Listening is optional: with it off, no microphone opens and the learner types.
-  const [listening, setListening] = useState(readListening)
+  const [listening, setListening] = useState(
+    () => pictureSceneId === undefined && readListening()
+  )
   const [reviewPromptOpen, setReviewPromptOpen] = useState(false)
   const {
     selectedWord,
@@ -1861,7 +1863,24 @@ function ConversationModeInner({
         {!pictureMode && sessionActive && (
           <TypedInput onSend={handleTypedLine} disabled={assistantThinking} />
         )}
-        {!accessExhausted && !demoAccessEnded && (
+        {pictureMode && !accessExhausted && !demoAccessEnded && (
+          // Picture talk opens no microphone, so it gets plain text buttons in place of MicButton.
+          <button
+            type="button"
+            onClick={() =>
+              status === 'live' || status === 'warming'
+                ? handleStop()
+                : void handleStart()
+            }
+            disabled={status === 'loading' || status === 'connecting'}
+            className="bg-fl-accent text-fl-accent-fg hover:bg-fl-accent/90 px-8 py-3 font-mono text-sm font-bold tracking-widest uppercase transition-colors disabled:opacity-40"
+          >
+            {status === 'live' || status === 'warming'
+              ? t('stop')
+              : tPicture('start')}
+          </button>
+        )}
+        {!pictureMode && !accessExhausted && !demoAccessEnded && (
           <MicButton
             status={status}
             sessionActive={sessionActive}
