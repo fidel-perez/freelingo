@@ -24,3 +24,4 @@ httpx==0.28.1
 httpx-ws==0.9.0
 aiosqlite==0.22.1
 stripe==15.6.2
+lingua-language-detector==2.2.0
