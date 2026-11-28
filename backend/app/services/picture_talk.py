@@ -25,9 +25,10 @@ from app.models.flashcard import Flashcard
 from app.models.picture_talk import PictureTalkScene
 from app.models.study_plan import StudyPlan
 from app.services.language_helpers import get_language_name
-from app.services.llm_adapter import LLMAdapter, llm_adapter
+from app.services.llm_adapter import LLMAdapter, LLMError, llm_adapter
 from app.services.mistake_service import MISTAKE_FLASHCARD_SOURCE
 from app.services.situations import get_situation_plan
+from app.services.tutor_tools import strip_reasoning
 
 logger = get_logger(__name__)
 
@@ -208,6 +209,61 @@ def display_text(text: str) -> str:
         if line.strip()
     ]
     return "\n".join(lines)
+
+
+# ── Feedback reaction ──────────────────────────────────────────────────────────
+
+REACTION_INSTRUCTIONS = {
+    "dont_understand": (
+        "The learner did not understand your last line. Say it again in one or two much "
+        "simpler {study} sentences, with easier words and a shorter form."
+    ),
+    "got_wrong": (
+        "The learner says they got your last line wrong. Give the model answer to it in "
+        "one or two correct {study} sentences."
+    ),
+}
+MAX_REACTION_LINES = 2
+
+
+async def feedback_reaction(
+    db: AsyncSession, plan: StudyPlan, action: str, study_line: str, meaning: str
+) -> list[str]:
+    """The tutor's new study lines after a feedback press, in the plan's latest scene.
+
+    A failed model call gives no lines, because the press itself is already logged.
+    """
+    instruction = REACTION_INSTRUCTIONS.get(action)
+    if instruction is None:
+        return []
+    scene = (
+        await db.execute(
+            select(PictureTalkScene)
+            .where(PictureTalkScene.study_plan_id == plan.id)
+            .order_by(PictureTalkScene.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    study = get_language_name(plan.target_language)
+    system = (
+        f"You are a friendly {study} tutor at CEFR level {plan.cefr_level} in a picture "
+        f"talk exercise. {instruction.format(study=study)} Write {study} only, one sentence "
+        "per line, with no translation, no label and no comment."
+    )
+    if scene is not None:
+        system += scene_context(scene, plan)
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "assistant", "content": study_line},
+        {"role": "user", "content": f"({meaning})"},
+    ]
+    try:
+        reply = await scene_llm().chat(messages)
+    except LLMError:
+        logger.warning("[picture-talk] feedback reaction failed for plan %s", plan.id)
+        return []
+    lines, _ = split_picture_text(drop_native_lines(strip_reasoning(str(reply))))
+    return [clean_text(line) for line in lines if clean_text(line)][:MAX_REACTION_LINES]
 
 
 # ── Hint ladder ────────────────────────────────────────────────────────────────

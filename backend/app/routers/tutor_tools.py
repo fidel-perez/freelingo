@@ -1,15 +1,22 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_logger import get_logger
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.limiter import limiter
+from app.models.flashcard import Flashcard
+from app.models.mistake import Mistake
 from app.models.user import User
+from app.services.flashcard_sm2 import sm2_update
 from app.services.llm_adapter import LLMError
-from app.services.mistake_service import log_mistakes
+from app.services.mistake_service import MAX_MISTAKE_CHARS, _clean, _key, log_mistakes
+from app.services.picture_talk import feedback_reaction
 from app.services.native_tts import resolve_native_voice
 from app.services.situations import get_situation_plan
 from app.services.tutor_tools import MAX_LINE_CHARS, correct_line, translate_line
@@ -79,6 +86,57 @@ async def flag_mistake(
         raise HTTPException(status_code=503, detail="correction_failed") from None
     logged = await log_mistakes(db, plan.id, [(data.text, fix.corrected, fix.note)], "voice")
     return FlagMistakeResponse(logged=bool(logged), corrected=fix.corrected if logged else "")
+
+
+class FeedbackRequest(BaseModel):
+    plan_id: int = Field(ge=1, le=2_147_483_647)
+    action: Literal["dont_understand", "got_wrong", "got_it"]
+    study_line: str = Field(min_length=1, max_length=MAX_LINE_CHARS)
+    meaning: str = Field(min_length=1, max_length=MAX_LINE_CHARS)
+
+
+class FeedbackResponse(BaseModel):
+    status: Literal["logged", "graded", "duplicate", "no_card"]
+    reaction: list[str]
+
+
+async def _logged_mistake(db: AsyncSession, plan_id: int, meaning: str) -> Mistake | None:
+    return (
+        await db.execute(
+            select(Mistake).where(
+                Mistake.study_plan_id == plan_id,
+                Mistake.original_key == _key(_clean(meaning, MAX_MISTAKE_CHARS)),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+@router.post("/feedback", response_model=FeedbackResponse)
+@limiter.limit("30/minute")
+async def feedback(
+    request: Request,
+    data: FeedbackRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> FeedbackResponse:
+    """Take a feedback press on a tutor line: log a miss, or grade the line's card."""
+    plan = await get_situation_plan(db, current_user.id, data.plan_id, require_active=False)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="plan_unavailable")
+    existing = await _logged_mistake(db, plan.id, data.meaning)
+    if data.action == "got_it":
+        card = None
+        if existing is not None and existing.flashcard_id:
+            card = await db.get(Flashcard, existing.flashcard_id)
+        if card is None:
+            return FeedbackResponse(status="no_card", reaction=[])
+        sm2_update(card, 5)
+        await db.commit()
+        return FeedbackResponse(status="graded", reaction=[])
+    await log_mistakes(db, plan.id, [(data.meaning, data.study_line, "")], "voice", keep_identical=True
+    )
+    reaction = await feedback_reaction(db, plan, data.action, data.study_line, data.meaning)
+    return FeedbackResponse(status="duplicate" if existing else "logged", reaction=reaction)
 
 
 @router.post("/speak-native")
