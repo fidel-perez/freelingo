@@ -42,6 +42,7 @@ export async function flagMistake(
 }
 
 let current: { audio: HTMLAudioElement; url: string } | null = null
+let replayId = 0
 
 function stopCurrent() {
   if (!current) return
@@ -50,12 +51,7 @@ function stopCurrent() {
   current = null
 }
 
-/** Speak one line through POST /api/tts; a new replay stops the previous one. */
-export async function speakLine(
-  text: string,
-  studyPlanId: number
-): Promise<void> {
-  stopCurrent()
+async function studyClip(text: string, studyPlanId: number): Promise<Blob> {
   const voice = await resolveConfiguredTtsVoice(new AbortController().signal)
   const res = await apiFetch('/api/tts', {
     method: 'POST',
@@ -63,12 +59,69 @@ export async function speakLine(
     body: JSON.stringify({ text, voice, study_plan_id: studyPlanId }),
   })
   if (!res.ok) throw new Error(`TTS error ${res.status}`)
-  const url = URL.createObjectURL(await res.blob())
+  return res.blob()
+}
+
+/** The meaning in the plan owner's native voice (POST /api/tutor/speak-native). */
+async function nativeClip(text: string, studyPlanId: number): Promise<Blob> {
+  const res = await apiFetch('/api/tutor/speak-native', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, study_plan_id: studyPlanId }),
+  })
+  if (!res.ok) throw new Error(`Native TTS error ${res.status}`)
+  return res.blob()
+}
+
+/** Play a clip; resolves when it ends, or when a newer clip stops it. */
+async function playClip(blob: Blob, rate = 1): Promise<void> {
+  const url = URL.createObjectURL(blob)
   const audio = new Audio(url)
+  audio.preservesPitch = true
+  audio.playbackRate = rate
   stopCurrent()
   current = { audio, url }
-  audio.onended = () => {
-    if (current?.audio === audio) stopCurrent()
-  }
+  const done = new Promise<void>((resolve) => {
+    audio.onended =
+      audio.onerror =
+      audio.onpause =
+        () => {
+          if (current?.audio === audio) stopCurrent()
+          resolve()
+        }
+  })
   await audio.play()
+  await done
+}
+
+/** Speak one study sentence through POST /api/tts; a new replay stops the previous one. */
+export async function speakLine(
+  text: string,
+  studyPlanId: number
+): Promise<void> {
+  stopCurrent()
+  const blob = await studyClip(text, studyPlanId)
+  // The clip ends on its own; the caller only waits for it to start.
+  void playClip(blob)
+}
+
+/**
+ * Replay a tutor line: the study sentence in the study voice, then its meaning
+ * in the native voice. Only the study sentence goes to /api/tts.
+ */
+export async function replayLine(
+  study: string,
+  native: string | null,
+  studyPlanId: number,
+  nativeRate = 1
+): Promise<void> {
+  const mine = ++replayId
+  stopCurrent()
+  const [first, second] = await Promise.all([
+    studyClip(study, studyPlanId),
+    native ? nativeClip(native, studyPlanId) : Promise.resolve(null),
+  ])
+  if (mine !== replayId) return
+  await playClip(first)
+  if (second && mine === replayId) await playClip(second, nativeRate)
 }

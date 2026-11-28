@@ -2476,6 +2476,7 @@
     "entryDescription": "Porozmawiaj z Lingu o obrazku narysowanym na Twoim urządzeniu, ze słowami z Twoich fiszek.",
     "entryStart": "Rozpocznij rozmowę o obrazku",
     "start": "Start",
+    "next": "Dalej",
     "nextPicture": "Następny obrazek",
     "nativeSpeedLabel": "Tempo w języku ojczystym",
     "nativeSpeedNote": "Jak szybko Lingu mówi znaczenie w Twoim języku ojczystym. Linia w języku ojczystym jest pomijana, gdy dla Twojego języka nie skonfigurowano głosu.",

@@ -2,7 +2,10 @@ import { capSilence } from '@/lib/cap-silence'
 import type { PictureVoice } from '@/lib/picture-talk'
 
 export interface PictureAudioQueue {
-  enqueue: (buffer: ArrayBuffer, voice: PictureVoice) => void
+  /** `line` groups clips of one tutor line; the queue holds between groups until `next`. */
+  enqueue: (buffer: ArrayBuffer, voice: PictureVoice, line?: number) => void
+  /** Release a held line; true when a line was waiting. */
+  next: () => boolean
   cancel: () => void
   dispose: () => void
 }
@@ -15,14 +18,28 @@ function isWav(buffer: ArrayBuffer): boolean {
 
 // Only an `<audio>` element keeps pitch at a faster rate. The first native
 // element stays in the page so a browser test reads it.
+export interface PictureQueueState {
+  /** Lines begun this turn. */
+  started: number
+  playing: boolean
+  /** A later line waits for `next`. */
+  held: boolean
+}
+
 export function createPictureAudioQueue({
   nativeRate,
   onIdle,
+  onState,
 }: {
   nativeRate: () => number
   onIdle?: () => void
+  onState?: (state: PictureQueueState) => void
 }): PictureAudioQueue {
-  const pending: { buffer: ArrayBuffer; voice: PictureVoice }[] = []
+  const pending: { buffer: ArrayBuffer; voice: PictureVoice; line?: number }[] =
+    []
+  let lastLine: number | null = null
+  let started = 0
+  let released = false
   let current: { audio: HTMLAudioElement; finish: () => void } | null = null
   let nativeShown: HTMLAudioElement | null = null
   let generation = 0
@@ -31,12 +48,37 @@ export function createPictureAudioQueue({
     if (audio === nativeShown) audio.setAttribute('data-native-audio', state)
   }
 
+  const isHeld = () => {
+    const head = pending[0]
+    return (
+      !!head &&
+      !current &&
+      !released &&
+      lastLine !== null &&
+      head.line !== undefined &&
+      head.line !== lastLine
+    )
+  }
+  const emit = () =>
+    onState?.({ started, playing: current !== null, held: isHeld() })
+
   function playNext() {
     if (current) return
+    if (isHeld()) {
+      onIdle?.()
+      emit()
+      return
+    }
     const item = pending.shift()
     if (!item) {
       onIdle?.()
+      emit()
       return
+    }
+    released = false
+    if (item.line !== undefined) {
+      lastLine = item.line
+      started = Math.max(started, item.line + 1)
     }
     const token = generation
     const native = item.voice === 'native'
@@ -76,6 +118,7 @@ export function createPictureAudioQueue({
       finish()
     }
     current = { audio, finish }
+    emit()
     void audio.play().catch(() => {
       mark(audio, 'failed')
       finish()
@@ -83,18 +126,31 @@ export function createPictureAudioQueue({
   }
 
   const queue: PictureAudioQueue = {
-    enqueue(buffer, voice) {
-      pending.push({ buffer, voice })
+    enqueue(buffer, voice, line) {
+      pending.push({ buffer, voice, line })
       playNext()
+    },
+    next() {
+      if (!isHeld()) return false
+      released = true
+      playNext()
+      return true
     },
     cancel() {
       generation += 1
       pending.length = 0
+      lastLine = null
+      started = 0
+      released = false
       const playing = current
-      if (!playing) return
+      if (!playing) {
+        emit()
+        return
+      }
       playing.audio.pause()
       mark(playing.audio, 'cancelled')
       playing.finish()
+      emit()
     },
     dispose() {
       queue.cancel()

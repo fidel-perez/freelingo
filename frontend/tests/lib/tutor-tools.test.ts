@@ -11,7 +11,12 @@ vi.mock('@/lib/tts-voice', () => ({
   resolveConfiguredTtsVoice: vi.fn().mockResolvedValue('female'),
 }))
 
-import { flagMistake, speakLine, translateLine } from '@/lib/tutor-tools'
+import {
+  flagMistake,
+  replayLine,
+  speakLine,
+  translateLine,
+} from '@/lib/tutor-tools'
 
 function ok(body: unknown) {
   return { ok: true, json: async () => body }
@@ -77,6 +82,35 @@ describe('tutor-tools', () => {
     })
     expect(mocks.play).toHaveBeenCalledTimes(2)
     expect(mocks.pause).toHaveBeenCalledTimes(1)
+  })
+
+  it('replays the study sentence, then the meaning from the native voice', async () => {
+    vi.stubGlobal(
+      'Audio',
+      class {
+        onended: (() => void) | null = null
+        pause = mocks.pause
+        play = async () => {
+          queueMicrotask(() => this.onended?.())
+        }
+      }
+    )
+    const heard: string[] = []
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      heard.push((b as Blob & { tag?: string }).tag ?? '')
+      return 'blob:x'
+    })
+    mocks.apiFetch.mockImplementation(async (path: string) => {
+      const blob = new Blob(['x']) as Blob & { tag?: string }
+      blob.tag = path
+      return { ok: true, blob: async () => blob }
+    })
+
+    await replayLine('Le chat dort.', 'El gato duerme.', 7)
+
+    expect(heard).toEqual(['/api/tts', '/api/tutor/speak-native'])
+    const tts = mocks.apiFetch.mock.calls.find((c) => c[0] === '/api/tts')!
+    expect(JSON.parse(tts[1].body).text).toBe('Le chat dort.')
   })
 
   it('rejects when the TTS request fails', async () => {

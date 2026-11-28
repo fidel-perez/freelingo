@@ -2476,6 +2476,7 @@
     "entryDescription": "Sprich mit Lingu über ein Bild, das auf deinem Gerät gezeichnet wird, mit Wörtern aus deinen Karten.",
     "entryStart": "Bildgespräch starten",
     "start": "Start",
+    "next": "Weiter",
     "nextPicture": "Nächstes Bild",
     "nativeSpeedLabel": "Tempo in der Muttersprache",
     "nativeSpeedNote": "Wie schnell Lingu die Bedeutung in deiner Muttersprache spricht. Die Zeile in der Muttersprache entfällt, wenn für deine Sprache keine Stimme eingerichtet ist.",

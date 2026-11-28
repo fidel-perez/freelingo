@@ -2476,6 +2476,7 @@
     "entryDescription": "Cihazında çizilen bir resim hakkında kartlarındaki kelimelerle Lingu ile konuş.",
     "entryStart": "Resimle konuşmayı başlat",
     "start": "Başlat",
+    "next": "Sonraki",
     "nextPicture": "Sonraki resim",
     "nativeSpeedLabel": "Ana dil hızı",
     "nativeSpeedNote": "Lingu'nun anlamı ana dilinde ne kadar hızlı söylediği. Dilin için ses ayarlanmamışsa ana dil satırı atlanır.",

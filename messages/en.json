@@ -2476,6 +2476,7 @@
     "entryDescription": "Talk with Lingu about a picture drawn on your device, using words from your cards.",
     "entryStart": "Start picture talk",
     "start": "Start",
+    "next": "Next",
     "nextPicture": "Next picture",
     "nativeSpeedLabel": "Native-language speed",
     "nativeSpeedNote": "How fast Lingu speaks the meaning in your native language. The native line is skipped when no native voice is configured for your language.",

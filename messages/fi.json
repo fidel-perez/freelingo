@@ -2476,6 +2476,7 @@
     "entryDescription": "Keskustele Lingun kanssa laitteellasi piirretystä kuvasta käyttäen korttiesi sanoja.",
     "entryStart": "Aloita kuvakeskustelu",
     "start": "Aloita",
+    "next": "Seuraava",
     "nextPicture": "Seuraava kuva",
     "nativeSpeedLabel": "Äidinkielen puhenopeus",
     "nativeSpeedNote": "Kuinka nopeasti Lingu sanoo merkityksen äidinkielelläsi. Äidinkielinen rivi ohitetaan, jos kielellesi ei ole määritetty ääntä.",

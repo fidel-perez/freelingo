@@ -31,12 +31,19 @@ export function buildConversationWsUrl(): string {
 
 // ─── Incoming WS message types ───────────────────────────────────────────────
 
+export interface PictureLine {
+  study: string
+  native: string | null
+}
+
 export interface TranscriptMessage {
   type: 'transcript'
   role: 'user' | 'assistant'
   text: string
   final: boolean
   turn_id?: number
+  /** Picture talk: each study line with the meaning that follows it. */
+  lines?: PictureLine[]
 }
 
 export interface BargeInMessage {
@@ -96,6 +103,8 @@ export interface SceneMessage {
 export interface AudioVoiceMessage {
   type: 'audio_voice'
   voice: 'study' | 'native'
+  /** Picture talk: the tutor line this clip belongs to. */
+  line?: number
 }
 
 export type WsMessage =

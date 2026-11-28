@@ -2476,6 +2476,7 @@
     "entryDescription": "Parlez avec Lingu d'une image dessinée sur votre appareil, avec des mots de vos cartes.",
     "entryStart": "Commencer la conversation sur image",
     "start": "Commencer",
+    "next": "Suivant",
     "nextPicture": "Image suivante",
     "nativeSpeedLabel": "Vitesse en langue maternelle",
     "nativeSpeedNote": "Vitesse à laquelle Lingu dit le sens dans votre langue maternelle. La ligne en langue maternelle est ignorée si aucune voix maternelle n'est configurée pour votre langue.",

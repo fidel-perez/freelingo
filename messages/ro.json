@@ -2476,6 +2476,7 @@
     "entryDescription": "Vorbește cu Lingu despre o imagine desenată pe dispozitivul tău, cu cuvinte din cardurile tale.",
     "entryStart": "Începe conversația despre imagine",
     "start": "Începe",
+    "next": "Următoarea",
     "nextPicture": "Imaginea următoare",
     "nativeSpeedLabel": "Viteza în limba maternă",
     "nativeSpeedNote": "Cât de repede spune Lingu sensul în limba ta maternă. Linia în limba maternă este omisă dacă nu este configurată nicio voce pentru limba ta.",

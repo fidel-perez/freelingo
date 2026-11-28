@@ -2476,6 +2476,7 @@
     "entryDescription": "Razgovaraj s Lingom o slici nacrtanoj na tvom uređaju, s riječima s tvojih kartica.",
     "entryStart": "Pokreni razgovor o slici",
     "start": "Pokreni",
+    "next": "Dalje",
     "nextPicture": "Sljedeća slika",
     "nativeSpeedLabel": "Brzina na materinskom jeziku",
     "nativeSpeedNote": "Koliko brzo Lingu izgovara značenje na tvom materinskom jeziku. Redak na materinskom jeziku preskače se ako za tvoj jezik nije postavljen glas.",

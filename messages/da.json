@@ -2476,6 +2476,7 @@
     "entryDescription": "Tal med Lingu om et billede, der tegnes på din enhed, med ord fra dine kort.",
     "entryStart": "Start billedsamtale",
     "start": "Start",
+    "next": "Næste",
     "nextPicture": "Næste billede",
     "nativeSpeedLabel": "Hastighed på dit modersmål",
     "nativeSpeedNote": "Hvor hurtigt Lingu siger betydningen på dit modersmål. Linjen på modersmålet springes over, hvis der ikke er sat en stemme op til dit sprog.",

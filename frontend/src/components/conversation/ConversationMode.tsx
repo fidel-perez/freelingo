@@ -33,6 +33,7 @@ import { mapUser } from '@/lib/mappers'
 import {
   createPictureAudioQueue,
   type PictureAudioQueue,
+  type PictureQueueState,
 } from '@/lib/picture-audio-queue'
 import {
   DEFAULT_NATIVE_SPEECH_RATE,
@@ -42,10 +43,12 @@ import {
   buildConversationWsUrl,
   type WsMessage,
   type ChatContextItem,
+  type PictureLine,
   type SessionWarningMessage,
 } from '@/lib/conversation-ws'
 import StatusIndicator, { type ConvStatus } from './StatusIndicator'
 import TranscriptBubble from './TranscriptBubble'
+import PictureLines from './PictureLines'
 import SessionTimeoutBanner from './SessionTimeoutBanner'
 import MicButton from './MicButton'
 import ConversationHelp from './ConversationHelp'
@@ -69,6 +72,7 @@ interface TranscriptEntry {
   id: number
   role: 'user' | 'assistant'
   text: string
+  lines?: PictureLine[]
 }
 
 interface SessionOwner {
@@ -459,6 +463,12 @@ function ConversationModeInner({
   const audioQueueRef = useRef<AudioQueue | null>(null)
   const pictureQueueRef = useRef<PictureAudioQueue | null>(null)
   const pendingVoiceRef = useRef<PictureVoice>('study')
+  const pendingLineRef = useRef<number | undefined>(undefined)
+  const [pictureQueue, setPictureQueue] = useState<PictureQueueState>({
+    started: 0,
+    playing: false,
+    held: false,
+  })
   const nativeRateRef = useRef(DEFAULT_NATIVE_SPEECH_RATE)
   const [nextBusy, setNextBusy] = useState(false)
   const pictureMode = pictureSceneId !== undefined
@@ -1101,6 +1111,7 @@ function ConversationModeInner({
                       id: transcriptIdRef.current++,
                       role: 'assistant',
                       text: msg.text,
+                      lines: msg.lines,
                     },
                   ])
                 } else {
@@ -1119,6 +1130,7 @@ function ConversationModeInner({
 
             case 'audio_voice':
               pendingVoiceRef.current = msg.voice
+              pendingLineRef.current = msg.line
               break
 
             case 'barge_in':
@@ -1365,13 +1377,18 @@ function ConversationModeInner({
       const picture = createPictureAudioQueue({
         nativeRate: () => nativeRateRef.current,
         onIdle: onQueueIdle,
+        onState: (state) => {
+          if (isCurrent()) setPictureQueue(state)
+        },
       })
       pictureQueueRef.current = picture
       audioQueueRef.current = {
         enqueue: async (buffer) => {
           const voice = pendingVoiceRef.current
+          const line = pendingLineRef.current
           pendingVoiceRef.current = 'study'
-          picture.enqueue(buffer, voice)
+          pendingLineRef.current = undefined
+          picture.enqueue(buffer, voice, line)
         },
         cancel: () => picture.cancel(),
       }
@@ -1643,6 +1660,31 @@ function ConversationModeInner({
         ? 'escuchando'
         : 'reposo'
 
+  // Picture talk shows one tutor line at a time; `Next` releases the held one.
+  const lastLinesIdx = pictureMode
+    ? transcript.reduce((acc, e, j) => (e.lines ? j : acc), -1)
+    : -1
+  const lastLineCount =
+    lastLinesIdx >= 0 ? (transcript[lastLinesIdx].lines?.length ?? 0) : 0
+  const moreLines =
+    pictureQueue.held ||
+    (pictureQueue.started < lastLineCount &&
+      (assistantThinking || pictureQueue.playing))
+  const nextButton = pictureMode && sessionActive && (
+    <button
+      type="button"
+      onClick={() =>
+        moreLines ? pictureQueueRef.current?.next() : void handleNextPicture()
+      }
+      disabled={
+        moreLines ? !pictureQueue.held : nextBusy || pictureQueue.playing
+      }
+      className="border-fl-border text-fl-muted-1 hover:border-fl-border-2 hover:text-fl-fg border px-4 py-2 font-mono text-xs tracking-widest uppercase transition-colors disabled:opacity-40"
+    >
+      {moreLines ? tPicture('next') : tPicture('nextPicture')}
+    </button>
+  )
+
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
     <div className="mx-auto flex h-full max-w-4xl flex-col overflow-hidden p-4 md:p-6">
@@ -1712,26 +1754,49 @@ function ConversationModeInner({
             (acc, e, j) => (e.role === 'user' ? j : acc),
             -1
           )
-          return transcript.map((entry, i) => (
-            <TranscriptBubble
-              key={entry.id}
-              role={entry.role}
-              text={entry.text}
-              speaking={
-                entry.role === 'user' && userSpeaking && i === lastUserIdx
-              }
-              userAvatar={user?.avatar}
-              userInitial={(user?.displayName || user?.username || '?')[0]}
-              languageCode={targetLanguage}
-              studyPlanId={resolvedPlanId}
-              onPointerUp={
-                entry.role === 'assistant'
-                  ? () =>
-                      handleTextSelection(entry.text, cefrLevel ?? undefined)
-                  : undefined
-              }
-            />
-          ))
+          return transcript.map((entry, i) =>
+            pictureMode && entry.lines ? (
+              <div key={entry.id} className="pl-9">
+                <PictureLines
+                  lines={entry.lines}
+                  shown={
+                    i === lastLinesIdx
+                      ? Math.max(pictureQueue.started, 1)
+                      : entry.lines.length
+                  }
+                  current={
+                    i === lastLinesIdx
+                      ? Math.max(pictureQueue.started, 1) - 1
+                      : -1
+                  }
+                  studyPlanId={resolvedPlanId ?? 0}
+                  nativeRate={nativeRateRef.current}
+                  languageCode={targetLanguage}
+                >
+                  {nextButton}
+                </PictureLines>
+              </div>
+            ) : (
+              <TranscriptBubble
+                key={entry.id}
+                role={entry.role}
+                text={entry.text}
+                speaking={
+                  entry.role === 'user' && userSpeaking && i === lastUserIdx
+                }
+                userAvatar={user?.avatar}
+                userInitial={(user?.displayName || user?.username || '?')[0]}
+                languageCode={targetLanguage}
+                studyPlanId={resolvedPlanId}
+                onPointerUp={
+                  entry.role === 'assistant'
+                    ? () =>
+                        handleTextSelection(entry.text, cefrLevel ?? undefined)
+                    : undefined
+                }
+              />
+            )
+          )
         })()}
         {streamingText !== null && (
           <TranscriptBubble
@@ -1895,16 +1960,7 @@ function ConversationModeInner({
         {pictureMode && sessionActive && (
           <ButtonTurnControls onEvent={handleButtonEvent} disabled={nextBusy} />
         )}
-        {pictureMode && sessionActive && (
-          <button
-            type="button"
-            onClick={() => void handleNextPicture()}
-            disabled={nextBusy}
-            className="border-fl-border text-fl-muted-1 hover:border-fl-border-2 hover:text-fl-fg border px-4 py-2 font-mono text-xs tracking-widest uppercase transition-colors disabled:opacity-40"
-          >
-            {tPicture('nextPicture')}
-          </button>
-        )}
+        {lastLinesIdx < 0 && nextButton}
       </div>
       <ReviewPrompt
         open={reviewPromptOpen}
