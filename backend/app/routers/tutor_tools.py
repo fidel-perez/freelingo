@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_logger import get_logger
@@ -12,6 +13,7 @@ from app.core.deps import get_current_user
 from app.core.limiter import limiter
 from app.models.flashcard import Flashcard
 from app.models.mistake import Mistake
+from app.models.picture_talk import PictureTalkFeedback
 from app.models.user import User
 from app.services.flashcard_sm2 import sm2_update
 from app.services.llm_adapter import LLMError
@@ -123,8 +125,8 @@ async def feedback(
     plan = await get_situation_plan(db, current_user.id, data.plan_id, require_active=False)
     if plan is None:
         raise HTTPException(status_code=404, detail="plan_unavailable")
-    existing = await _logged_mistake(db, plan.id, data.meaning)
     if data.action == "got_it":
+        existing = await _logged_mistake(db, plan.id, data.meaning)
         card = None
         if existing is not None and existing.flashcard_id:
             card = await db.get(Flashcard, existing.flashcard_id)
@@ -133,10 +135,21 @@ async def feedback(
         sm2_update(card, 5)
         await db.commit()
         return FeedbackResponse(status="graded", reaction=[])
-    await log_mistakes(db, plan.id, [(data.meaning, data.study_line, "")], "voice", keep_identical=True
+    # The press row and the log share one commit, so a repeat press logs nothing.
+    db.add(
+        PictureTalkFeedback(
+            study_plan_id=plan.id, action=data.action, line_key=_key(data.study_line)
+        )
     )
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        return FeedbackResponse(status="duplicate", reaction=[])
+    entry = (data.meaning, data.study_line, "")
+    await log_mistakes(db, plan.id, [entry], "voice", keep_identical=True)
     reaction = await feedback_reaction(db, plan, data.action, data.study_line, data.meaning)
-    return FeedbackResponse(status="duplicate" if existing else "logged", reaction=reaction)
+    return FeedbackResponse(status="logged", reaction=reaction)
 
 
 @router.post("/speak-native")

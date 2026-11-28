@@ -100,14 +100,33 @@ async def test_got_it_without_a_card_logs_nothing(client, db_session, test_user,
 
 async def test_repeat_press_adds_no_second_card(client, db_session, test_user, plan, monkeypatch):
     _, headers = test_user
-    _chat(monkeypatch, "Le chat.", "Le chat.")
+    chat = _chat(monkeypatch, "Le chat.", "Le chat.")
     body = _body(plan, "dont_understand")
 
     first = await client.post("/api/tutor/feedback", headers=headers, json=body)
     second = await client.post("/api/tutor/feedback", headers=headers, json=body)
 
     assert first.json()["status"] == "logged"
-    assert second.json()["status"] == "duplicate"
+    assert second.json() == {"status": "duplicate", "reaction": []}
+    assert chat.call_count == 1
+    mistake = (await db_session.execute(select(Mistake))).scalar_one()
+    await db_session.refresh(mistake)
+    assert mistake.occurrences == 1
+    assert len((await db_session.execute(select(Flashcard))).scalars().all()) == 1
+
+
+async def test_another_action_on_the_same_line_still_logs(
+    client, db_session, test_user, plan, monkeypatch
+):
+    _, headers = test_user
+    _chat(monkeypatch, "Le chat.", "Le chat dort.")
+
+    await client.post("/api/tutor/feedback", headers=headers, json=_body(plan, "dont_understand"))
+    second = await client.post(
+        "/api/tutor/feedback", headers=headers, json=_body(plan, "got_wrong")
+    )
+
+    assert second.json()["status"] == "logged"
     mistake = (await db_session.execute(select(Mistake))).scalar_one()
     await db_session.refresh(mistake)
     assert mistake.occurrences == 2
