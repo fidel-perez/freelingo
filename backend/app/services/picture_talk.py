@@ -50,6 +50,11 @@ def scene_llm() -> LLMAdapter:
 # ── Scenes ─────────────────────────────────────────────────────────────────────
 
 
+def clean_text(text: str) -> str:
+    """Drop lone surrogates (e.g. a byte decoded with surrogateescape) that no UTF-8 encoder accepts."""
+    return text.encode("utf-8", "ignore").decode("utf-8")
+
+
 async def study_side_words(db: AsyncSession, plan: StudyPlan) -> list[str]:
     """Study-language side of up to five flashcards, due ones and mistake cards first."""
     rows = (
@@ -70,7 +75,7 @@ async def study_side_words(db: AsyncSession, plan: StudyPlan) -> list[str]:
         # A mistake card keeps the learner's text on its front and the corrected study text behind.
         text = card.definition if card.source == MISTAKE_FLASHCARD_SOURCE else card.word
         if text and text.strip():
-            words.append(" ".join(text.split())[:120])
+            words.append(clean_text(" ".join(text.split()))[:120])
     return words
 
 
@@ -100,9 +105,11 @@ async def create_scene(db: AsyncSession, plan: StudyPlan) -> PictureTalkScene:
         [{"role": "user", "content": build_scene_prompt(plan, words)}], SceneDraft
     )
     assert isinstance(draft, SceneDraft)
-    scene_words = [w.strip() for w in draft.words if w.strip()][:SCENE_WORD_LIMIT]
+    scene_words = [w for w in (clean_text(w).strip() for w in draft.words) if w][:SCENE_WORD_LIMIT]
     scene = PictureTalkScene(
-        study_plan_id=plan.id, image_prompt=draft.image_prompt.strip(), words=scene_words
+        study_plan_id=plan.id,
+        image_prompt=clean_text(draft.image_prompt).strip(),
+        words=scene_words,
     )
     db.add(scene)
     await db.commit()

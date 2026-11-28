@@ -179,6 +179,21 @@ async def test_scene_prefers_due_flashcard_words(client, db_session, test_user, 
     assert scene.study_plan_id == plan.id and scene.words == ["le chat"]
 
 
+async def test_scene_drops_lone_surrogates(client, test_user, plan, monkeypatch):
+    draft = SceneDraft(image_prompt="A cat on a sofa", words=["\udcc0고양이", "\udcc0"])
+    monkeypatch.setattr(
+        picture_talk.llm_adapter, "structured_output", AsyncMock(return_value=draft)
+    )
+    _, headers = test_user
+
+    response = await client.post(
+        "/api/picture-talk/scenes", headers=headers, json={"study_plan_id": plan.id}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["words"] == ["고양이"]
+
+
 async def test_scene_uses_plan_level(client, test_user, plan, monkeypatch):
     mock = _draft_mock(monkeypatch)
     _, headers = test_user
