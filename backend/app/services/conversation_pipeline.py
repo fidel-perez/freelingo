@@ -50,6 +50,7 @@ from app.services.picture_talk import (
     display_text,
     load_picture_scene,
     native_line_text,
+    pair_picture_lines,
     split_picture_text,
 )
 from app.services.prompts.common import get_language_prompt_overlay
@@ -188,12 +189,13 @@ class _SpeechStreamer:
         self._splitter = SentenceSplitter(
             STREAM_TERMINALS + sentence_terminals(pipeline._target_language)
         )
-        self._queue: asyncio.Queue[tuple[int, asyncio.Task, bool] | None] = asyncio.Queue()
+        self._queue: asyncio.Queue[tuple[int, asyncio.Task, bool, int] | None] = asyncio.Queue()
         self._picture = pipeline._picture is not None
         self._line = ""
         self._mode: str | None = None
         self._fed = 0
         self.native_lines: list[str] = []
+        self._study_lines = 0
         self._pending: list[asyncio.Task] = []
         self._generation = 0
         self._slots = asyncio.Semaphore(TTS_MAX_PARALLEL)
@@ -244,15 +246,18 @@ class _SpeechStreamer:
         elif mode == "study":
             for sentence in self._splitter.flush():
                 self._enqueue(sentence)
+            self._study_lines += 1
         elif line.strip():
             for sentence in [*self._splitter.feed(line), *self._splitter.flush()]:
                 self._enqueue(sentence)
+            self._study_lines += 1
 
     def reset(self) -> None:
         """Drop the text and the unsent audio of a stream the LLM restarted."""
         self._splitter.reset()
         self._line, self._mode, self._fed = "", None, 0
         self.native_lines.clear()
+        self._study_lines = 0
         self._generation += 1
         for task in self._pending:
             task.cancel()
@@ -265,7 +270,9 @@ class _SpeechStreamer:
             self.first_enqueue_t0 = time.perf_counter()
         task = asyncio.create_task(self._synthesize(sentence, native))
         self._pending.append(task)
-        self._queue.put_nowait((self._generation, task, native))
+        # A meaning belongs to the study line before it, so both share one group.
+        group = max(self._study_lines - 1, 0) if native else self._study_lines
+        self._queue.put_nowait((self._generation, task, native, group))
 
     async def _synthesize(self, sentence: str, native: bool = False) -> bytes:
         async with self._slots:
@@ -275,7 +282,7 @@ class _SpeechStreamer:
 
     async def _send_in_order(self) -> None:
         while (item := await self._queue.get()) is not None:
-            generation, task, native = item
+            generation, task, native, group = item
             await asyncio.wait({task})
             if self.aborted or generation != self._generation or task.cancelled():
                 continue
@@ -289,7 +296,7 @@ class _SpeechStreamer:
                 continue
             audio = task.result()
             if not await self._pipeline._safe_send_audio(
-                self._ws, audio, "native" if native else "study"
+                self._ws, audio, "native" if native else "study", group
             ):
                 logger.warning(
                     "[pipeline] Audio send failed and remaining chunks are being aborted: "
@@ -318,6 +325,7 @@ class _SpeechStreamer:
         if self._picture:
             payload["text"] = display_text(self._final_text)
             payload["native_lines"] = self.native_lines
+            payload["lines"] = pair_picture_lines(self._final_text)
         await self._pipeline._send_json(self._ws, payload)
 
     async def finish(self, final_text: str) -> None:
@@ -560,13 +568,15 @@ class ConversationPipeline:
         async with self._send_lock:
             await ws.close(code=code)
 
-    async def _safe_send_audio(self, ws: WebSocket, data: bytes, voice: str) -> bool:
+    async def _safe_send_audio(
+        self, ws: WebSocket, data: bytes, voice: str, group: int = 0
+    ) -> bool:
         """Send one audio frame; picture talk tells the client first which voice speaks it."""
         if self._picture is None:
             return await self._safe_send_bytes(ws, data)
         try:
             async with self._send_lock:
-                await ws.send_json({"type": "audio_voice", "voice": voice})
+                await ws.send_json({"type": "audio_voice", "voice": voice, "line": group})
                 await ws.send_bytes(data)
             return True
         except Exception as exc:

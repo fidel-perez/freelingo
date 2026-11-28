@@ -267,9 +267,9 @@ async def test_native_line_uses_native_voice() -> None:
         if kind == "bytes" or data.get("type") == "audio_voice"
     ]
     assert frames == [
-        ("json", {"type": "audio_voice", "voice": "study"}),
+        ("json", {"type": "audio_voice", "voice": "study", "line": 0}),
         ("bytes", b"STUDY-MP3"),
-        ("json", {"type": "audio_voice", "voice": "native"}),
+        ("json", {"type": "audio_voice", "voice": "native", "line": 0}),
         ("bytes", b"NATIVE-WAV"),
     ]
     native_tts.synthesize.assert_awaited_once_with("El gato duerme.", "voice-x", "es")
@@ -277,6 +277,20 @@ async def test_native_line_uses_native_voice() -> None:
     transcript = [m for m in ws.json_messages() if m.get("role") == "assistant"][0]
     assert transcript["text"] == "Le chat dort.\nEl gato duerme."
     assert transcript["native_lines"] == ["El gato duerme."]
+    assert transcript["lines"] == [{"study": "Le chat dort.", "native": "El gato duerme."}]
+
+
+async def test_each_study_line_and_its_meaning_share_a_line_number() -> None:
+    pipeline, _, _ = _pipeline()
+    pipeline.llm.chat = _chat(f"Un.\n{MARKER} Uno.\nDeux.\n{MARKER} Dos.\n")
+    ws = FakeWS()
+
+    await pipeline._picture_tutor_turn(ws, "[start]")
+
+    voices = [(m["voice"], m["line"]) for m in ws.json_messages() if m["type"] == "audio_voice"]
+    assert voices == [("study", 0), ("native", 0), ("study", 1), ("native", 1)]
+    transcript = [m for m in ws.json_messages() if m.get("role") == "assistant"][0]
+    assert [p["study"] for p in transcript["lines"]] == ["Un.", "Deux."]
 
 
 def test_native_voice_selected_by_env(monkeypatch) -> None:

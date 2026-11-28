@@ -178,6 +178,23 @@ def split_picture_text(text: str) -> tuple[list[str], list[str]]:
     return study, native
 
 
+def pair_picture_lines(text: str) -> list[dict[str, str | None]]:
+    """Pair each study line with the native meaning line that follows it."""
+    pairs: list[dict[str, str | None]] = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if is_native_line(line):
+            meaning = native_line_text(line)
+            if pairs and pairs[-1]["native"] is None:
+                pairs[-1]["native"] = meaning
+            elif not pairs:
+                pairs.append({"study": "", "native": meaning})
+        else:
+            pairs.append({"study": line.strip(), "native": None})
+    return pairs
+
+
 def display_text(text: str) -> str:
     """The reply with the native marker removed, one line per original line."""
     lines = [
