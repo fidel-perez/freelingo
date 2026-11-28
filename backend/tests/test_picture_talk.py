@@ -832,3 +832,9 @@ async def test_server_image_failure_is_503(client, db_session, test_user, plan):
                     "/api/picture-talk/image", headers=headers, json={"scene_id": scene.id}
                 )
             assert response.status_code == 503
+
+
+def test_split_sentence_lines_puts_each_sentence_on_its_own_line():
+    from app.services.picture_talk import split_sentence_lines
+
+    assert split_sentence_lines("Un. Deux!\nTrois?", ".!?") == "Un.\nDeux!\nTrois?"

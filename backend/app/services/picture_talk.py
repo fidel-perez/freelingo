@@ -170,6 +170,19 @@ def drop_native_lines(text: str) -> str:
     return "\n".join(line for line in text.split("\n") if not is_native_line(line))
 
 
+def split_sentence_lines(text: str, terminals: str) -> str:
+    """The reply with one study sentence per line, because the fast model writes a paragraph."""
+    from app.services.conversation_pipeline import SentenceSplitter
+
+    out: list[str] = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        splitter = SentenceSplitter(terminals)
+        out.extend([*splitter.feed(line), *splitter.flush()] or [line.strip()])
+    return "\n".join(out)
+
+
 def split_picture_text(text: str) -> tuple[list[str], list[str]]:
     """Return the study lines and the native lines of a tutor reply."""
     study: list[str] = []

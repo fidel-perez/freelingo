@@ -53,6 +53,7 @@ from app.services.picture_talk import (
     load_picture_scene,
     pair_picture_lines,
     split_picture_text,
+    split_sentence_lines,
 )
 from app.services.prompts.common import get_language_prompt_overlay
 from app.services.prompts.tutor import CONVERSATION_START_PROMPT, build_conversation_system_prompt
@@ -233,7 +234,7 @@ class _SpeechStreamer:
         if self._mode == "study":
             fresh, self._fed = self._line[self._fed :], len(self._line)
             for sentence in self._splitter.feed(fresh):
-                self._enqueue(sentence)
+                self._emit_study_line(sentence)
 
     def _end_line(self) -> None:
         line, mode = self._line, self._mode
@@ -241,14 +242,18 @@ class _SpeechStreamer:
         if mode == "native":
             return  # the model wrote a NATIVE: line against its prompt; no voice reads it
         if mode == "study":
-            for sentence in self._splitter.flush():
-                self._enqueue(sentence)
+            sentences = self._splitter.flush()
         elif line.strip():
-            for sentence in [*self._splitter.feed(line), *self._splitter.flush()]:
-                self._enqueue(sentence)
+            sentences = [*self._splitter.feed(line), *self._splitter.flush()]
         else:
             return
-        self._enqueue_meaning(line.strip())
+        for sentence in sentences:
+            self._emit_study_line(sentence)
+
+    def _emit_study_line(self, sentence: str) -> None:
+        """One study sentence is one picture line: its voice, then its meaning."""
+        self._enqueue(sentence)
+        self._enqueue_meaning(sentence.strip())
         self._study_lines += 1
 
     def reset(self) -> None:
@@ -826,7 +831,10 @@ class ConversationPipeline:
                 token = self._stream_text(chunk)
                 full_response += token
                 streamer.push(token)
-            clean = drop_native_lines(self._extract_speech_text(full_response))
+            clean = split_sentence_lines(
+                drop_native_lines(self._extract_speech_text(full_response)),
+                STREAM_TERMINALS + sentence_terminals(self._target_language),
+            )
             if not clean:
                 return
             await streamer.finish(clean)
