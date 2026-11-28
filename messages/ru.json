@@ -2483,7 +2483,15 @@
     "unavailable": "Разговор по картинке сейчас недоступен.",
     "retry": "Повторить",
     "back": "Назад",
-    "imageFailed": "Не удалось нарисовать картинку."
+    "imageFailed": "Не удалось нарисовать картинку.",
+    "feedbackDontUnderstand": "Я не понимаю",
+    "feedbackGotWrong": "Я ошибся",
+    "feedbackGotIt": "Я понял",
+    "feedbackLogged": "Сохранено в твоих карточках.",
+    "feedbackGraded": "Отмечено как известное.",
+    "feedbackDuplicate": "Уже сохранено.",
+    "feedbackNoCard": "Для этой фразы ещё нет карточки.",
+    "feedbackError": "Не удалось отправить. Попробуй ещё раз."
   },
   "buttonTurn": {
     "answered": "Я ответил",

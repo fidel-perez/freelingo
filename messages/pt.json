@@ -2483,7 +2483,15 @@
     "unavailable": "A conversa com imagens não está disponível agora.",
     "retry": "Tentar novamente",
     "back": "Voltar",
-    "imageFailed": "Não foi possível desenhar a imagem."
+    "imageFailed": "Não foi possível desenhar a imagem.",
+    "feedbackDontUnderstand": "Não entendo",
+    "feedbackGotWrong": "Errei",
+    "feedbackGotIt": "Entendi",
+    "feedbackLogged": "Guardado nos teus cartões.",
+    "feedbackGraded": "Marcado como sabido.",
+    "feedbackDuplicate": "Já estava guardado.",
+    "feedbackNoCard": "Ainda não há cartão para esta frase.",
+    "feedbackError": "O envio falhou. Tenta de novo."
   },
   "buttonTurn": {
     "answered": "Eu respondi",

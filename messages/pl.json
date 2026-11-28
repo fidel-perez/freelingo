@@ -2483,7 +2483,15 @@
     "unavailable": "Rozmowa o obrazku jest teraz niedostępna.",
     "retry": "Spróbuj ponownie",
     "back": "Wstecz",
-    "imageFailed": "Nie udało się narysować obrazka."
+    "imageFailed": "Nie udało się narysować obrazka.",
+    "feedbackDontUnderstand": "Nie rozumiem",
+    "feedbackGotWrong": "Pomyliłem się",
+    "feedbackGotIt": "Rozumiem",
+    "feedbackLogged": "Zapisano w Twoich fiszkach.",
+    "feedbackGraded": "Oznaczono jako znane.",
+    "feedbackDuplicate": "Już zapisano.",
+    "feedbackNoCard": "Brak jeszcze fiszki dla tego zdania.",
+    "feedbackError": "Wysyłanie nie powiodło się. Spróbuj ponownie."
   },
   "buttonTurn": {
     "answered": "Odpowiedziałem",

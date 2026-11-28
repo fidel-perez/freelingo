@@ -2483,7 +2483,15 @@
     "unavailable": "Conversația despre imagine nu este disponibilă acum.",
     "retry": "Încearcă din nou",
     "back": "Înapoi",
-    "imageFailed": "Imaginea nu a putut fi desenată."
+    "imageFailed": "Imaginea nu a putut fi desenată.",
+    "feedbackDontUnderstand": "Nu înțeleg",
+    "feedbackGotWrong": "Am greșit",
+    "feedbackGotIt": "Am înțeles",
+    "feedbackLogged": "Salvat în cardurile tale.",
+    "feedbackGraded": "Marcat ca știut.",
+    "feedbackDuplicate": "Deja salvat.",
+    "feedbackNoCard": "Încă nu există un card pentru această frază.",
+    "feedbackError": "Trimiterea a eșuat. Încearcă din nou."
   },
   "buttonTurn": {
     "answered": "Am răspuns",

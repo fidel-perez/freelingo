@@ -2483,7 +2483,15 @@
     "unavailable": "La conversation sur image n'est pas disponible pour le moment.",
     "retry": "Réessayer",
     "back": "Retour",
-    "imageFailed": "L'image n'a pas pu être dessinée."
+    "imageFailed": "L'image n'a pas pu être dessinée.",
+    "feedbackDontUnderstand": "Je ne comprends pas",
+    "feedbackGotWrong": "Je me suis trompé",
+    "feedbackGotIt": "J'ai compris",
+    "feedbackLogged": "Enregistré dans tes cartes.",
+    "feedbackGraded": "Marqué comme connu.",
+    "feedbackDuplicate": "Déjà enregistré.",
+    "feedbackNoCard": "Pas encore de carte pour cette phrase.",
+    "feedbackError": "L'envoi a échoué. Réessaie."
   },
   "buttonTurn": {
     "answered": "J'ai répondu",

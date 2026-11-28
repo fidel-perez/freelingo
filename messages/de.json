@@ -2483,7 +2483,15 @@
     "unavailable": "Das Bildgespräch ist gerade nicht verfügbar.",
     "retry": "Erneut versuchen",
     "back": "Zurück",
-    "imageFailed": "Das Bild konnte nicht gezeichnet werden."
+    "imageFailed": "Das Bild konnte nicht gezeichnet werden.",
+    "feedbackDontUnderstand": "Ich verstehe nicht",
+    "feedbackGotWrong": "Ich habe es falsch gemacht",
+    "feedbackGotIt": "Ich hab's verstanden",
+    "feedbackLogged": "In deinen Karteikarten gespeichert.",
+    "feedbackGraded": "Als bekannt markiert.",
+    "feedbackDuplicate": "Bereits gespeichert.",
+    "feedbackNoCard": "Für diesen Satz gibt es noch keine Karte.",
+    "feedbackError": "Das Senden ist fehlgeschlagen. Versuche es erneut."
   },
   "buttonTurn": {
     "answered": "Ich habe geantwortet",

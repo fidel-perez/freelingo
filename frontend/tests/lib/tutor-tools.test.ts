@@ -14,6 +14,7 @@ vi.mock('@/lib/tts-voice', () => ({
 import {
   flagMistake,
   replayLine,
+  sendFeedback,
   speakLine,
   translateLine,
 } from '@/lib/tutor-tools'
@@ -116,5 +117,54 @@ describe('tutor-tools', () => {
   it('rejects when the TTS request fails', async () => {
     mocks.apiFetch.mockResolvedValue({ ok: false, status: 500 })
     await expect(speakLine('Salut', 7)).rejects.toThrow('500')
+  })
+
+  it('plays the study clip at the given rate in a replay', async () => {
+    const rates: number[] = []
+    vi.stubGlobal(
+      'Audio',
+      class {
+        onended: (() => void) | null = null
+        playbackRate = 1
+        pause = mocks.pause
+        play = async () => {
+          rates.push(this.playbackRate)
+          queueMicrotask(() => this.onended?.())
+        }
+      }
+    )
+    mocks.apiFetch.mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(['x']),
+    })
+    await replayLine('Le chat dort.', 'El gato duerme.', 7, 1.5, 0.75)
+    expect(rates).toEqual([0.75, 1.5])
+  })
+
+  it('posts a feedback press and returns the status and reaction', async () => {
+    mocks.apiFetch.mockResolvedValue(
+      ok({ status: 'graded', reaction: ['Plus simple.'] })
+    )
+    await expect(sendFeedback(7, 'got_it', 'Salut', 'Hola')).resolves.toEqual({
+      status: 'graded',
+      reaction: ['Plus simple.'],
+    })
+    expect(mocks.apiFetch).toHaveBeenCalledWith(
+      '/api/tutor/feedback',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          plan_id: 7,
+          action: 'got_it',
+          study_line: 'Salut',
+          meaning: 'Hola',
+        }),
+      })
+    )
+  })
+
+  it('rejects when the feedback request fails', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: false, status: 404 })
+    await expect(sendFeedback(7, 'got_it', 'a', 'b')).rejects.toThrow('404')
   })
 })

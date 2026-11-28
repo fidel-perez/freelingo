@@ -2483,7 +2483,15 @@
     "unavailable": "Razgovor o slici trenutačno nije dostupan.",
     "retry": "Pokušaj ponovno",
     "back": "Natrag",
-    "imageFailed": "Slika se nije mogla nacrtati."
+    "imageFailed": "Slika se nije mogla nacrtati.",
+    "feedbackDontUnderstand": "Ne razumijem",
+    "feedbackGotWrong": "Pogriješio sam",
+    "feedbackGotIt": "Razumijem",
+    "feedbackLogged": "Spremljeno u tvoje kartice.",
+    "feedbackGraded": "Označeno kao poznato.",
+    "feedbackDuplicate": "Već spremljeno.",
+    "feedbackNoCard": "Za ovu rečenicu još nema kartice.",
+    "feedbackError": "Slanje nije uspjelo. Pokušaj ponovno."
   },
   "buttonTurn": {
     "answered": "Odgovorio sam",

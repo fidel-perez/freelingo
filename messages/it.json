@@ -2483,7 +2483,15 @@
     "unavailable": "La conversazione sull'immagine non è disponibile al momento.",
     "retry": "Riprova",
     "back": "Indietro",
-    "imageFailed": "Non è stato possibile disegnare l'immagine."
+    "imageFailed": "Non è stato possibile disegnare l'immagine.",
+    "feedbackDontUnderstand": "Non capisco",
+    "feedbackGotWrong": "Ho sbagliato",
+    "feedbackGotIt": "Ho capito",
+    "feedbackLogged": "Salvato nelle tue schede.",
+    "feedbackGraded": "Segnato come noto.",
+    "feedbackDuplicate": "Già salvato.",
+    "feedbackNoCard": "Nessuna scheda per questa frase.",
+    "feedbackError": "Invio non riuscito. Riprova."
   },
   "buttonTurn": {
     "answered": "Ho risposto",

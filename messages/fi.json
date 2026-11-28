@@ -2483,7 +2483,15 @@
     "unavailable": "Kuvakeskustelu ei ole nyt käytettävissä.",
     "retry": "Yritä uudelleen",
     "back": "Takaisin",
-    "imageFailed": "Kuvaa ei voitu piirtää."
+    "imageFailed": "Kuvaa ei voitu piirtää.",
+    "feedbackDontUnderstand": "En ymmärrä",
+    "feedbackGotWrong": "Vastasin väärin",
+    "feedbackGotIt": "Ymmärsin",
+    "feedbackLogged": "Tallennettu korteillesi.",
+    "feedbackGraded": "Merkitty tutuksi.",
+    "feedbackDuplicate": "Jo tallennettu.",
+    "feedbackNoCard": "Tälle lauseelle ei ole vielä korttia.",
+    "feedbackError": "Lähetys epäonnistui. Yritä uudelleen."
   },
   "buttonTurn": {
     "answered": "Vastasin",

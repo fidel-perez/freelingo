@@ -2483,7 +2483,15 @@
     "unavailable": "Billedsamtale er ikke tilgængelig lige nu.",
     "retry": "Prøv igen",
     "back": "Tilbage",
-    "imageFailed": "Billedet kunne ikke tegnes."
+    "imageFailed": "Billedet kunne ikke tegnes.",
+    "feedbackDontUnderstand": "Jeg forstår det ikke",
+    "feedbackGotWrong": "Jeg tog fejl",
+    "feedbackGotIt": "Jeg forstod det",
+    "feedbackLogged": "Gemt i dine flashcards.",
+    "feedbackGraded": "Markeret som kendt.",
+    "feedbackDuplicate": "Allerede gemt.",
+    "feedbackNoCard": "Der er endnu ikke et kort til denne sætning.",
+    "feedbackError": "Afsendelsen mislykkedes. Prøv igen."
   },
   "buttonTurn": {
     "answered": "Jeg svarede",

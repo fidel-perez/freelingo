@@ -2483,7 +2483,15 @@
     "unavailable": "Bildsamtal är inte tillgängligt just nu.",
     "retry": "Försök igen",
     "back": "Tillbaka",
-    "imageFailed": "Bilden kunde inte ritas."
+    "imageFailed": "Bilden kunde inte ritas.",
+    "feedbackDontUnderstand": "Jag förstår inte",
+    "feedbackGotWrong": "Jag hade fel",
+    "feedbackGotIt": "Jag förstod",
+    "feedbackLogged": "Sparat i dina flashcards.",
+    "feedbackGraded": "Markerat som känt.",
+    "feedbackDuplicate": "Redan sparat.",
+    "feedbackNoCard": "Det finns inget kort för den här meningen än.",
+    "feedbackError": "Det gick inte att skicka. Försök igen."
   },
   "buttonTurn": {
     "answered": "Jag svarade",

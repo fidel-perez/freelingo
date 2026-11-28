@@ -2483,7 +2483,15 @@
     "unavailable": "La charla con imágenes no está disponible ahora.",
     "retry": "Reintentar",
     "back": "Volver",
-    "imageFailed": "No se pudo dibujar la imagen."
+    "imageFailed": "No se pudo dibujar la imagen.",
+    "feedbackDontUnderstand": "No lo entiendo",
+    "feedbackGotWrong": "Me equivoqué",
+    "feedbackGotIt": "Lo entendí",
+    "feedbackLogged": "Guardado en tus tarjetas.",
+    "feedbackGraded": "Marcado como sabido.",
+    "feedbackDuplicate": "Ya estaba guardado.",
+    "feedbackNoCard": "Esta frase aún no tiene tarjeta.",
+    "feedbackError": "El envío falló. Inténtalo de nuevo."
   },
   "buttonTurn": {
     "answered": "Ya respondí",

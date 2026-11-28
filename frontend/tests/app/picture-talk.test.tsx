@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
   getUserMedia: vi.fn(),
   vadOptions: {} as Parameters<typeof useMicVAD>[0],
   vadCalls: 0,
+  replayLine: vi.fn(),
+  studyClip: vi.fn(),
+  nativeClip: vi.fn(),
+  translateLine: vi.fn(),
 }))
 
 vi.mock('@ricky0123/vad-react', () => ({
@@ -45,6 +49,13 @@ vi.mock('next-intl', () => ({
     Object.assign((key: string) => key, { raw: () => [], rich: () => '' }),
 }))
 vi.mock('@/lib/api', () => ({ apiFetch: mocks.apiFetch }))
+vi.mock('@/lib/tutor-tools', async (importActual) => ({
+  ...(await importActual<typeof import('@/lib/tutor-tools')>()),
+  replayLine: mocks.replayLine,
+  studyClip: mocks.studyClip,
+  nativeClip: mocks.nativeClip,
+  translateLine: mocks.translateLine,
+}))
 vi.mock('@/components/billing/MaintenanceBanner', () => ({
   MaintenanceGate: ({ children }: { children: React.ReactNode }) => children,
 }))
@@ -439,6 +450,171 @@ describe('picture talk page', () => {
         JSON.stringify({ type: 'next_scene', scene_id: 42 })
       )
     )
+  })
+})
+
+describe('picture talk feedback buttons', () => {
+  const wav = float32ToWav(new Float32Array(4410).fill(0.2), 22050)
+  const clip = () => ({ arrayBuffer: async () => wav.slice(0) })
+
+  async function liveWithLine() {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'start' }))
+    await waitFor(() => expect(MockWebSocket.instances).toHaveLength(1))
+    const ws = MockWebSocket.instances[0]
+    act(() => ws.onopen?.())
+    act(() => {
+      ws.onmessage?.({
+        data: JSON.stringify({
+          type: 'transcript',
+          role: 'assistant',
+          final: true,
+          text: 'Le chat dort.',
+          lines: [{ study: 'Le chat dort.', native: 'El gato duerme.' }],
+        }),
+      })
+      ws.onmessage?.({
+        data: JSON.stringify({ type: 'audio_voice', voice: 'study', line: 0 }),
+      })
+      ws.onmessage?.({ data: wav.slice(0) })
+    })
+    await waitFor(() => expect(FakeAudio.instances).toHaveLength(1))
+    act(() => {
+      FakeAudio.instances[0].onended?.(new Event('ended'))
+    })
+    return ws
+  }
+
+  function answerFeedback(status: string, reaction: string[] = []) {
+    mocks.apiFetch.mockImplementation(async (url: string) =>
+      url === '/api/picture-talk/scenes'
+        ? { ok: true, json: async () => scene }
+        : url === '/api/tutor/feedback'
+          ? { ok: true, json: async () => ({ status, reaction }) }
+          : { ok: true, json: async () => null }
+    )
+  }
+
+  const feedbackBodies = () =>
+    mocks.apiFetch.mock.calls
+      .filter((call) => call[0] === '/api/tutor/feedback')
+      .map((call) => JSON.parse(call[1].body))
+
+  beforeEach(() => {
+    mocks.replayLine.mockResolvedValue(undefined)
+    mocks.translateLine.mockResolvedValue('Más simple.')
+    mocks.studyClip.mockResolvedValue(clip())
+    mocks.nativeClip.mockResolvedValue(clip())
+  })
+
+  it('shows the three buttons beside replay and no microphone control', async () => {
+    await liveWithLine()
+    for (const id of [
+      'feedback-dont-understand',
+      'feedback-got-wrong',
+      'feedback-got-it',
+    ])
+      expect(await screen.findByTestId(id)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'feedbackDontUnderstand' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'feedbackGotWrong' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'feedbackGotIt' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'replay' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'tookTooLong' })).toBeTruthy()
+    expect(mocks.getUserMedia).not.toHaveBeenCalled()
+  })
+
+  it('posts the press, confirms it, and confirms again on a second press', async () => {
+    await liveWithLine()
+    answerFeedback('logged')
+    fireEvent.click(await screen.findByTestId('feedback-got-wrong'))
+    const confirmation = await screen.findByTestId('feedback-confirmation')
+    expect(confirmation).toHaveTextContent('feedbackLogged')
+    expect(feedbackBodies()).toEqual([
+      {
+        plan_id: 7,
+        action: 'got_wrong',
+        study_line: 'Le chat dort.',
+        meaning: 'El gato duerme.',
+      },
+    ])
+    expect(mocks.replayLine).not.toHaveBeenCalled()
+
+    answerFeedback('duplicate')
+    fireEvent.click(screen.getByTestId('feedback-got-wrong'))
+    await waitFor(() =>
+      expect(screen.getByTestId('feedback-confirmation')).toHaveTextContent(
+        'feedbackDuplicate'
+      )
+    )
+    expect(feedbackBodies()).toHaveLength(2)
+
+    answerFeedback('graded')
+    fireEvent.click(screen.getByTestId('feedback-got-it'))
+    await waitFor(() =>
+      expect(screen.getByTestId('feedback-confirmation')).toHaveTextContent(
+        'feedbackGraded'
+      )
+    )
+    expect(feedbackBodies()[2]).toMatchObject({ action: 'got_it' })
+  })
+
+  it('shows an error confirmation when the post fails, and stays clickable', async () => {
+    await liveWithLine()
+    mocks.apiFetch.mockImplementation(async () => ({ ok: false, status: 500 }))
+    fireEvent.click(await screen.findByTestId('feedback-got-it'))
+    await waitFor(() =>
+      expect(screen.getByTestId('feedback-confirmation')).toHaveTextContent(
+        'feedbackError'
+      )
+    )
+    expect(screen.getByTestId('feedback-got-it')).not.toBeDisabled()
+  })
+
+  it('replays at 0.75 speed before posting I do not understand, then queues the reaction behind Next', async () => {
+    await liveWithLine()
+    answerFeedback('logged', ['Plus simple.'])
+    const order: string[] = []
+    mocks.replayLine.mockImplementation(async () => {
+      order.push('replay')
+    })
+    mocks.apiFetch.mockImplementation(async (url: string) => {
+      if (url === '/api/tutor/feedback') order.push('post')
+      return url === '/api/tutor/feedback'
+        ? {
+            ok: true,
+            json: async () => ({
+              status: 'logged',
+              reaction: ['Plus simple.'],
+            }),
+          }
+        : { ok: true, json: async () => scene }
+    })
+    fireEvent.click(await screen.findByTestId('feedback-dont-understand'))
+    await waitFor(() => expect(order).toEqual(['replay', 'post']))
+    expect(mocks.replayLine).toHaveBeenCalledWith(
+      'Le chat dort.',
+      'El gato duerme.',
+      7,
+      2.2,
+      0.75
+    )
+    await waitFor(() =>
+      expect(mocks.studyClip).toHaveBeenCalledWith('Plus simple.', 7)
+    )
+    expect(mocks.translateLine).toHaveBeenCalledWith('Plus simple.', 7)
+    const next = await screen.findByRole('button', { name: 'next' })
+    await waitFor(() => expect(next).not.toBeDisabled())
+    expect(screen.queryByText('Plus simple.')).toBeNull()
+    fireEvent.click(next)
+    expect(await screen.findByText('Plus simple.')).toBeInTheDocument()
+    expect(screen.getByText('Más simple.')).toBeInTheDocument()
+    await waitFor(() => expect(FakeAudio.instances).toHaveLength(2))
   })
 })
 

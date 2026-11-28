@@ -2483,7 +2483,15 @@
     "unavailable": "Picture talk is not available right now.",
     "retry": "Try again",
     "back": "Back",
-    "imageFailed": "The picture could not be drawn."
+    "imageFailed": "The picture could not be drawn.",
+    "feedbackDontUnderstand": "I don't understand",
+    "feedbackGotWrong": "I got it wrong",
+    "feedbackGotIt": "I got it",
+    "feedbackLogged": "Saved to your flashcards.",
+    "feedbackGraded": "Marked as known.",
+    "feedbackDuplicate": "Already saved.",
+    "feedbackNoCard": "No flashcard for this line yet.",
+    "feedbackError": "The feedback failed. Try again."
   },
   "buttonTurn": {
     "answered": "I answered",

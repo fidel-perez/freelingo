@@ -51,7 +51,10 @@ function stopCurrent() {
   current = null
 }
 
-async function studyClip(text: string, studyPlanId: number): Promise<Blob> {
+export async function studyClip(
+  text: string,
+  studyPlanId: number
+): Promise<Blob> {
   const voice = await resolveConfiguredTtsVoice(new AbortController().signal)
   const res = await apiFetch('/api/tts', {
     method: 'POST',
@@ -63,7 +66,10 @@ async function studyClip(text: string, studyPlanId: number): Promise<Blob> {
 }
 
 /** The meaning in the plan owner's native voice (POST /api/tutor/speak-native). */
-async function nativeClip(text: string, studyPlanId: number): Promise<Blob> {
+export async function nativeClip(
+  text: string,
+  studyPlanId: number
+): Promise<Blob> {
   const res = await apiFetch('/api/tutor/speak-native', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -113,7 +119,8 @@ export async function replayLine(
   study: string,
   native: string | null,
   studyPlanId: number,
-  nativeRate = 1
+  nativeRate = 1,
+  studyRate = 1
 ): Promise<void> {
   const mine = ++replayId
   stopCurrent()
@@ -122,6 +129,34 @@ export async function replayLine(
     native ? nativeClip(native, studyPlanId) : Promise.resolve(null),
   ])
   if (mine !== replayId) return
-  await playClip(first)
+  await playClip(first, studyRate)
   if (second && mine === replayId) await playClip(second, nativeRate)
+}
+
+export type FeedbackAction = 'dont_understand' | 'got_wrong' | 'got_it'
+export type FeedbackStatus = 'logged' | 'graded' | 'duplicate' | 'no_card'
+
+/** A press on a tutor line's feedback button (POST /api/tutor/feedback). */
+export async function sendFeedback(
+  planId: number,
+  action: FeedbackAction,
+  studyLine: string,
+  meaning: string
+): Promise<{ status: FeedbackStatus; reaction: string[] }> {
+  const res = await apiFetch('/api/tutor/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      plan_id: planId,
+      action,
+      study_line: studyLine,
+      meaning,
+    }),
+  })
+  if (!res.ok) throw new Error(`Tutor feedback failed: ${res.status}`)
+  const data = (await res.json()) as {
+    status: FeedbackStatus
+    reaction?: string[]
+  }
+  return { status: data.status, reaction: data.reaction ?? [] }
 }

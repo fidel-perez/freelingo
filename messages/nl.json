@@ -2483,7 +2483,15 @@
     "unavailable": "Praten over een plaatje is nu niet beschikbaar.",
     "retry": "Opnieuw proberen",
     "back": "Terug",
-    "imageFailed": "Het plaatje kon niet worden getekend."
+    "imageFailed": "Het plaatje kon niet worden getekend.",
+    "feedbackDontUnderstand": "Ik begrijp het niet",
+    "feedbackGotWrong": "Ik had het fout",
+    "feedbackGotIt": "Ik snap het",
+    "feedbackLogged": "Opgeslagen in je flashcards.",
+    "feedbackGraded": "Gemarkeerd als bekend.",
+    "feedbackDuplicate": "Al opgeslagen.",
+    "feedbackNoCard": "Nog geen flashcard voor deze zin.",
+    "feedbackError": "Verzenden mislukt. Probeer het opnieuw."
   },
   "buttonTurn": {
     "answered": "Ik heb geantwoord",

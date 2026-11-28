@@ -2483,7 +2483,15 @@
     "unavailable": "Resimle konuşma şu anda kullanılamıyor.",
     "retry": "Tekrar dene",
     "back": "Geri",
-    "imageFailed": "Resim çizilemedi."
+    "imageFailed": "Resim çizilemedi.",
+    "feedbackDontUnderstand": "Anlamıyorum",
+    "feedbackGotWrong": "Yanlış yaptım",
+    "feedbackGotIt": "Anladım",
+    "feedbackLogged": "Kartlarına kaydedildi.",
+    "feedbackGraded": "Biliniyor olarak işaretlendi.",
+    "feedbackDuplicate": "Zaten kaydedildi.",
+    "feedbackNoCard": "Bu cümle için henüz kart yok.",
+    "feedbackError": "Gönderilemedi. Tekrar dene."
   },
   "buttonTurn": {
     "answered": "Cevap verdim",

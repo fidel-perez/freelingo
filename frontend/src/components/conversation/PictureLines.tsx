@@ -3,11 +3,43 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { TargetLanguageText } from '@/components/TargetLanguageText'
-import { replayLine } from '@/lib/tutor-tools'
+import {
+  replayLine,
+  sendFeedback,
+  type FeedbackAction,
+} from '@/lib/tutor-tools'
 import type { PictureLine } from '@/lib/conversation-ws'
 
 const BUTTON =
   'border-fl-border text-fl-muted-1 hover:border-fl-border-2 hover:text-fl-fg inline-flex min-h-10 min-w-10 items-center justify-center border px-3 font-mono text-xs tracking-wide transition-colors disabled:opacity-40'
+
+const SLOW_RATE = 0.75
+
+const FEEDBACK: {
+  action: FeedbackAction
+  testId: string
+  label: string
+}[] = [
+  {
+    action: 'dont_understand',
+    testId: 'feedback-dont-understand',
+    label: 'feedbackDontUnderstand',
+  },
+  {
+    action: 'got_wrong',
+    testId: 'feedback-got-wrong',
+    label: 'feedbackGotWrong',
+  },
+  { action: 'got_it', testId: 'feedback-got-it', label: 'feedbackGotIt' },
+]
+
+const CONFIRM_KEY: Record<string, string> = {
+  logged: 'feedbackLogged',
+  graded: 'feedbackGraded',
+  duplicate: 'feedbackDuplicate',
+  no_card: 'feedbackNoCard',
+  error: 'feedbackError',
+}
 
 interface Props {
   lines: PictureLine[]
@@ -18,6 +50,8 @@ interface Props {
   studyPlanId: number
   nativeRate: number
   languageCode?: string | null
+  /** Receives the tutor's reaction lines after a feedback press. */
+  onReaction?: (texts: string[]) => void
   /** Rendered under the current line. */
   children?: React.ReactNode
 }
@@ -30,10 +64,54 @@ export default function PictureLines({
   studyPlanId,
   nativeRate,
   languageCode,
+  onReaction,
   children,
 }: Props) {
   const t = useTranslations('conversation')
+  const tPicture = useTranslations('pictureTalk')
   const [failed, setFailed] = useState(false)
+  // Confirmation per line; a repeat press sets a new object, so it shows again.
+  const [confirm, setConfirm] = useState<
+    Record<number, { status: string; n: number }>
+  >({})
+
+  async function feedback(
+    line: PictureLine,
+    i: number,
+    action: FeedbackAction
+  ) {
+    if (action === 'dont_understand') {
+      try {
+        await replayLine(
+          line.study,
+          line.native,
+          studyPlanId,
+          nativeRate,
+          SLOW_RATE
+        )
+      } catch {
+        setFailed(true)
+      }
+    }
+    try {
+      const result = await sendFeedback(
+        studyPlanId,
+        action,
+        line.study,
+        line.native ?? ''
+      )
+      setConfirm((prev) => ({
+        ...prev,
+        [i]: { status: result.status, n: (prev[i]?.n ?? 0) + 1 },
+      }))
+      if (result.reaction.length > 0) onReaction?.(result.reaction)
+    } catch {
+      setConfirm((prev) => ({
+        ...prev,
+        [i]: { status: 'error', n: (prev[i]?.n ?? 0) + 1 },
+      }))
+    }
+  }
 
   async function replay(line: PictureLine) {
     setFailed(false)
@@ -71,7 +149,28 @@ export default function PictureLines({
             >
               {t('replay')}
             </button>
+            {FEEDBACK.map(({ action, testId, label }) => (
+              <button
+                key={action}
+                type="button"
+                data-testid={testId}
+                className={BUTTON}
+                onClick={() => void feedback(line, i, action)}
+              >
+                {tPicture(label)}
+              </button>
+            ))}
           </div>
+          {confirm[i] && (
+            <p
+              role="status"
+              data-testid="feedback-confirmation"
+              data-feedback-status={confirm[i].status}
+              className={`text-xs ${confirm[i].status === 'error' ? 'text-fl-error' : 'text-fl-muted-1'}`}
+            >
+              {tPicture(CONFIRM_KEY[confirm[i].status] ?? 'feedbackLogged')}
+            </p>
+          )}
           {i === current && children}
         </div>
       ))}
