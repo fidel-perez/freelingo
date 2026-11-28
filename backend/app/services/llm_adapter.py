@@ -697,12 +697,15 @@ class LLMAdapter:
         tools: list[LLMTool] | None = None,
         tool_executor: ToolExecutor | None = None,
         fallback_messages: list[dict] | None = None,
+        temperature: float | None = None,
     ) -> str | LLMStream:
         if tools and (not stream or tool_executor is None):
             raise ValueError("Native tools require streaming and a tool executor")
         tools_unsupported = False
         using_fallback = False
         messages_without_tools = fallback_messages if fallback_messages is not None else messages
+        # A temperature reaches the Chat Completions and Anthropic calls; OpenAI Responses ignores it.
+        sampling = {} if temperature is None else {"temperature": temperature}
         try:
             result = await self._call_with_retry(
                 self._do_chat,
@@ -710,6 +713,7 @@ class LLMAdapter:
                 stream,
                 tools,
                 tools_requested=bool(tools),
+                **sampling,
             )
         except LLMToolsUnsupportedError as exc:
             logger.info(
@@ -769,13 +773,15 @@ class LLMAdapter:
         *,
         request_timeout: float = REQUEST_TIMEOUT,
         sdk_max_retries: int | None = None,
+        temperature: float | None = None,
     ):
         if self.provider == "anthropic":
+            anthropic_args: dict = {}
             if request_timeout != REQUEST_TIMEOUT:
-                return await self._anthropic_chat(
-                    messages, stream, tools, request_timeout=request_timeout
-                )
-            return await self._anthropic_chat(messages, stream, tools)
+                anthropic_args["request_timeout"] = request_timeout
+            if temperature is not None:
+                anthropic_args["temperature"] = temperature
+            return await self._anthropic_chat(messages, stream, tools, **anthropic_args)
 
         if self.provider == "openai":
             return await self._openai_responses(
@@ -806,6 +812,8 @@ class LLMAdapter:
             ]
         if self._reasoning_effort and not tools:
             extra["reasoning_effort"] = self._reasoning_effort
+        if temperature is not None:
+            extra["temperature"] = temperature
         client = self.client
         if sdk_max_retries is not None:
             client = client.with_options(max_retries=sdk_max_retries)
@@ -1039,6 +1047,7 @@ class LLMAdapter:
         tools: list[LLMTool] | None = None,
         *,
         request_timeout: float = REQUEST_TIMEOUT,
+        temperature: float | None = None,
     ):
         # Combine ALL system messages so that extra instructions (e.g. the
         # JSON format hint appended by _structured_via_json) are not silently
@@ -1061,6 +1070,8 @@ class LLMAdapter:
             stream=stream,
             timeout=request_timeout,
         )
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         # Only pass system when present — Anthropic SDK does not accept None.
         if system is not None:
             kwargs["system"] = system
