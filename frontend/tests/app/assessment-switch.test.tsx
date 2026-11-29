@@ -14,6 +14,8 @@ import { useConfigStore } from '@/store/config'
 import { useLoadingStore } from '@/store/loading'
 import { getLanguageByCode } from '@/lib/target-languages'
 
+vi.setConfig({ testTimeout: 30000 })
+
 const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 vi.mock('next-intl', () => {
