@@ -79,7 +79,8 @@ apply.
 
 ## Native Line
 
-- The prompt tells the tutor to add the meaning of each study-language sentence on its own line that
+- Superseded by the Line Gate and Native Meaning Step sections for the transcript and replay: the
+  meaning now arrives in a `line_meaning` frame. The prompt told the tutor to add the meaning of each study-language sentence on its own line that
   starts with `NATIVE: `. A learner whose native language is the study language gets no such line.
 - The pipeline splits the streamed reply by line. A study line is spoken sentence by sentence while the
   model streams. A native line is spoken whole.
@@ -88,6 +89,51 @@ apply.
 - Before each audio frame the server sends `{type: "audio_voice", voice: "study" | "native"}`. The
   client plays the next binary frame with that voice and falls back to `study`.
 - Each button press cancels queued study and native audio together, on the server and in the client.
+
+## Line Gate
+
+- The reply holds study lines only, one study sentence per line. A paragraph on one line is split into
+  sentences, in the stream and in the final text.
+- The queue holds after each tutor line until the learner presses `Next`. Only the current line shows.
+  `Next` advances to the following queued line.
+- Each line has a replay control. It plays the study clip and then the native meaning.
+
+## Native Meaning Step
+
+- The server translates each study line into the learner's native language and sends it in a
+  `line_meaning` frame. The model no longer writes `NATIVE: ` lines. The frontend and the replay read
+  the `line_meaning` frame.
+- The translation asks the fast model at temperature 0, checks the language with lingua, and retries
+  once on a wrong language.
+- `POST /api/tutor/speak-native` takes `{study_plan_id, text}` and speaks the meaning with the native
+  voice of `NATIVE_TTS_*`. It returns 404 `native_voice_unavailable` when no voice maps to the native
+  language, and 503 `native_speech_failed` when synthesis fails. Rate limit: `30/minute`.
+- A learner whose native language is the study language gets no meaning step.
+
+## Feedback Buttons
+
+- Each tutor line offers "I don't understand", "I got it wrong" and "I got it". Each press posts to
+  `POST /api/tutor/feedback` with the plan id, scene id, study line, meaning and action.
+- "I don't understand" and "I got it wrong" log the line through `log_mistakes` with source `voice`:
+  the meaning as the front and the study line as the back. The mistake becomes an SM-2 flashcard, so
+  the logged line shows in Flashcards. The tutor then speaks a short reaction, queued behind `Next`.
+- A repeat press on the same line of the same scene logs nothing and answers `duplicate`. The press is
+  stored in `picture_talk_feedback`.
+- "I got it" grades the line's existing card with SM-2 quality 5. It answers `no_card` when the line
+  has no card.
+- The response is `{status: "logged" | "graded" | "duplicate" | "no_card", reaction: string[]}`.
+  An unknown or foreign plan returns 404 `plan_unavailable`. Rate limit: `30/minute`.
+
+## Image Fallback
+
+- With `images_enabled` true and WebGPU available, the browser draws the scene. A failed draw, or no
+  image after 20 s, fetches the host image through `POST /api/picture-talk/image`.
+- Without WebGPU, the page fetches the host image directly. While it loads, the image slot shows the
+  scene's words (`data-image-state="server-loading"`).
+- A server failure shows the words and a retry control (`data-image-state="failed"`).
+- With `images_enabled` false, the image slot shows only the scene's words
+  (`data-image-state="unsupported"`) and the image route answers 404.
+- The switch is "Show images" under "Images in your browser" in Settings.
 
 ## Native Voice
 
