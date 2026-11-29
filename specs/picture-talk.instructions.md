@@ -83,7 +83,8 @@ apply.
   meaning now arrives in a `line_meaning` frame. The prompt told the tutor to add the meaning of each study-language sentence on its own line that
   starts with `NATIVE: `. A learner whose native language is the study language gets no such line.
 - The pipeline splits the streamed reply by line. A study line is spoken sentence by sentence while the
-  model streams. A native line is spoken whole.
+  model streams. A native line is dropped unvoiced, because the prompt no longer asks for one
+  (`conversation_pipeline.py`, `_end_line`).
 - The final `transcript` frame carries the text with the marker removed and `native_lines`, the list of
   native texts. Saved assistant messages carry the text without the marker.
 - Before each audio frame the server sends `{type: "audio_voice", voice: "study" | "native"}`. The
